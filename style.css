@@ -1,0 +1,213 @@
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; height: 100%; overflow: hidden;
+  background: #9fd3ff;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  color: #fff;
+  -webkit-user-select: none; user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: none;
+  overscroll-behavior: none;
+}
+/* Spillet fylder det synlige område (sat fra spil2d.js). transform gør, at alt med
+   position: fixed holder sig inde i body – også hvis Safari er zoomet ind. */
+body.passer {
+  position: fixed; left: 0; top: 0;
+  width: var(--synlig-b, 100%); height: var(--synlig-h, 100%);
+  transform: translate(var(--synlig-x, 0), var(--synlig-y, 0));
+}
+#scene, #scene canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+.skjult { display: none !important; }
+
+button {
+  font: inherit; color: inherit; border: none; cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* ---------- HUD ---------- */
+#hud {
+  position: fixed; top: max(12px, env(safe-area-inset-top)); left: 16px; right: 16px;
+  display: flex; align-items: flex-start; gap: 16px; pointer-events: none;
+}
+.spillerinfo { flex: 1; }
+.spillerinfo.hoejre { text-align: right; }
+.navn { font-weight: 800; font-size: 20px; text-shadow: 0 2px 4px #0008; }
+.bar {
+  height: 20px; margin-top: 4px; border-radius: 10px; overflow: hidden;
+  background: #0006; border: 2px solid #fff;
+}
+.spillerinfo.hoejre .bar { transform: scaleX(-1); }
+.fyld { height: 100%; width: 100%; transition: width 0.2s; }
+#info0 .fyld { background: linear-gradient(#ff8a73, #e8553a); }
+#info1 .fyld { background: linear-gradient(#8fd0ff, #2f8fe0); }
+.sejre { margin-top: 4px; font-size: 18px; letter-spacing: 3px; text-shadow: 0 1px 3px #000a; }
+#runde {
+  font-weight: 800; font-size: 22px; padding: 4px 14px; border-radius: 12px;
+  background: #0005; white-space: nowrap; margin-top: 6px;
+}
+
+#givOp {
+  position: fixed; top: max(84px, calc(env(safe-area-inset-top) + 72px)); right: 16px;
+  background: #0006; padding: 8px 14px; border-radius: 12px; font-size: 16px; font-weight: 700;
+}
+#givOp.sikker { background: #c0392b; }
+#bMusik {
+  position: fixed; top: max(84px, calc(env(safe-area-inset-top) + 72px)); left: 16px; z-index: 30;
+  background: #0006; padding: 6px 12px; border-radius: 12px; font-size: 22px; border: 0; color: #fff;
+}
+
+/* ---------- styring ---------- */
+#styring { position: fixed; inset: 0; pointer-events: none; }
+#joystickZone {
+  position: absolute; left: 0; bottom: 0; width: 45%; height: 65%;
+  pointer-events: auto; touch-action: none;
+}
+#joystickBund {
+  position: absolute; width: 150px; height: 150px; margin: -75px 0 0 -75px;
+  left: calc(120px + env(safe-area-inset-left)); top: calc(100% - 130px - env(safe-area-inset-bottom));
+  border-radius: 50%; background: #ffffff30; border: 3px solid #ffffff90;
+}
+#joystickKnap {
+  position: absolute; left: 50%; top: 50%; width: 70px; height: 70px; margin: -35px 0 0 -35px;
+  border-radius: 50%; background: #ffffffd0; box-shadow: 0 3px 8px #0006;
+}
+#joystickHjaelp {
+  position: absolute; left: calc(40px + env(safe-area-inset-left)); bottom: calc(12px + env(safe-area-inset-bottom)); font-size: 14px; opacity: 0.8;
+  text-shadow: 0 1px 3px #000;
+}
+#knapper {
+  position: absolute; right: max(20px, env(safe-area-inset-right)); bottom: max(20px, env(safe-area-inset-bottom));
+  display: grid; grid-template-columns: auto auto; grid-template-rows: auto auto; gap: 14px;
+  pointer-events: auto; align-items: end;
+}
+.knap {
+  --cd: 0;
+  position: relative; width: 96px; height: 96px; border-radius: 50%;
+  background: #00000055; border: 3px solid #ffffffb0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  font-weight: 800; font-size: 15px; text-shadow: 0 1px 3px #000;
+  touch-action: none; overflow: hidden;
+}
+.knap span { font-size: 30px; line-height: 1.1; }
+.knap::after {           /* nedtælling: mørk skive der forsvinder */
+  content: ""; position: absolute; inset: 0; border-radius: 50%;
+  background: conic-gradient(#000a calc(var(--cd) * 360deg), transparent 0);
+  pointer-events: none;
+}
+.knap:active { transform: scale(0.93); }
+#bHop { grid-column: 1; grid-row: 2; }
+#bUndvig { grid-column: 1; grid-row: 1; }
+#bSlaa { grid-column: 2; grid-row: 1 / span 2; width: 140px; height: 140px; font-size: 20px; background: #b0302088; }
+#bSlaa span { font-size: 46px; }
+
+/* ---------- beskeder og skærme ---------- */
+#besked {
+  position: fixed; left: 0; right: 0; top: 30%; text-align: center; pointer-events: none;
+  font-size: 64px; font-weight: 900; letter-spacing: 2px;
+  text-shadow: 0 4px 0 #0005, 0 0 20px #000a;
+  transition: opacity 0.25s, transform 0.25s;
+}
+#besked.lille { font-size: 40px; }
+
+.skaerm {
+  position: fixed; inset: 0; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 16px; text-align: center;
+  background: radial-gradient(#0000 30%, #0008);
+}
+h1 { font-size: 64px; margin: 0; text-shadow: 0 4px 0 #0006, 0 0 24px #000a; }
+h2 { font-size: 40px; margin: 0; text-shadow: 0 3px 0 #0006; }
+p { font-size: 22px; margin: 0; text-shadow: 0 2px 4px #000a; }
+
+#navnFelt {
+  font: inherit; font-size: 28px; padding: 12px 18px; border-radius: 14px;
+  border: 3px solid #fff; width: 300px; text-align: center; color: #222;
+  user-select: text; -webkit-user-select: text;
+}
+#deltagBoks, #ventBoks { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.stor-knap {
+  font-size: 30px; font-weight: 900; padding: 14px 40px; border-radius: 16px;
+  background: linear-gradient(#ffd34d, #e8a020); color: #4a2a00;
+  box-shadow: 0 5px 0 #9a6200, 0 8px 18px #0006;
+}
+.stor-knap:active { transform: translateY(3px); box-shadow: 0 2px 0 #9a6200; }
+.stor-knap:disabled { filter: grayscale(1) brightness(0.8); }
+/* 1-spiller-udgaven uden PC: kun kampen mod robotten */
+body.uden-pc .kun-pc, body.uden-pc #bDeltag { display: none; }
+
+/* vælg ridder */
+#ridderValg { display: flex; align-items: center; gap: 12px; }
+.ridderKnap {
+  display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 10px 4px;
+  border-radius: 14px; background: #0005; border: 4px solid transparent; color: #fff; font-weight: 800; font-size: 16px;
+}
+.ridderKnap canvas { width: 82px; height: 104px; }
+.ridderKnap.valgt { border-color: #ffd34d; background: #ffd34d33; }
+body.lav .ridderKnap canvas { width: 56px; height: 72px; }
+body.lav #ventBoks { gap: 8px; }
+.status { font-size: 22px; font-weight: 700; padding: 8px 18px; border-radius: 12px; background: #0005; min-width: 340px; }
+
+#versus { background: linear-gradient(100deg, #e8553acc 0 49.6%, #fff 49.6% 50.4%, #2f8fe0cc 50.4%); flex-direction: row; gap: 40px; }
+.vsnavn { font-size: 64px; font-weight: 900; text-shadow: 0 4px 0 #0006; animation: ind 0.5s ease-out both; }
+#vs0 { --fra: -60vw; }
+#vs1 { --fra: 60vw; }
+.vs { font-size: 110px; font-weight: 900; color: #ffd34d; text-shadow: 0 6px 0 #7a4a00, 0 0 30px #000; animation: bump 0.6s 0.4s ease-out both; }
+@keyframes ind { from { transform: translateX(var(--fra)); } to { transform: none; } }
+@keyframes bump { from { transform: scale(3); opacity: 0; } to { transform: none; opacity: 1; } }
+
+#kort { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; padding: 0 20px; }
+.kort {
+  width: 190px; padding: 18px 14px; border-radius: 18px;
+  background: linear-gradient(#fff8e6, #f0dcae); color: #4a2a00;
+  box-shadow: 0 6px 0 #a07a3a, 0 10px 20px #0006;
+  display: flex; flex-direction: column; align-items: center; gap: 8px;
+}
+.kort .ikon { font-size: 54px; }
+.kort .titel { font-size: 24px; font-weight: 900; }
+.kort .tekst { font-size: 16px; }
+.kort:disabled { opacity: 0.45; }
+.kort.valgt { outline: 5px solid #ffd34d; }
+
+#vend {
+  display: none; position: fixed; inset: 0; z-index: 50; background: #222d;
+  align-items: center; justify-content: center; font-size: 34px; font-weight: 800; text-align: center; padding: 20px;
+}
+@media (orientation: portrait) and (pointer: coarse) { #vend { display: flex; } }
+
+#forbindelse {
+  position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 40;
+  background: #c0392b; padding: 10px 20px; border-radius: 12px; font-weight: 700; font-size: 18px;
+}
+
+@media (orientation: portrait) {
+  #versus { flex-direction: column; gap: 10px; background: linear-gradient(170deg, #e8553acc 0 49.6%, #fff 49.6% 50.4%, #2f8fe0cc 50.4%); }
+  .vsnavn { font-size: 52px; }
+}
+
+body.lav h1 { font-size: 40px; }
+body.lav .vsnavn { font-size: 40px; }
+body.lav .vs { font-size: 70px; }
+body.lav .knap { width: 76px; height: 76px; }
+body.lav #bSlaa { width: 110px; height: 110px; }
+@media (max-height: 500px) {
+  h1 { font-size: 40px; }
+  .vsnavn { font-size: 40px; }
+  .vs { font-size: 70px; }
+  .knap { width: 76px; height: 76px; }
+  #bSlaa { width: 110px; height: 110px; }
+}
+
+/* ---------- 1 eller 2 spillere ---------- */
+.knaprad { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
+.lille-tekst { font-size: 16px; opacity: 0.9; }
+button.skift { cursor: pointer; }
+
+/* ---------- skift mellem 2D og 3D ---------- */
+#laerred { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+.skift {
+  color: #fff; font-size: 18px; font-weight: 700; padding: 8px 16px; border-radius: 12px;
+  background: #0005; text-decoration: none; margin-top: 8px;
+}
+#tilskuerBesked {
+  position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 40; max-width: 90%;
+  background: #000b; padding: 10px 20px; border-radius: 12px; font-weight: 700; font-size: 18px; text-align: center;
+}

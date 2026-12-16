@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="da" data-uden-pc="1">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Ridderspil">
+  <title>Ridderspil</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="billeder/ikon-1spiller.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="passer">
+  <canvas id="laerred"></canvas>
+
+  <!-- livsbjælker og runde -->
+  <div id="hud" class="skjult">
+    <div class="spillerinfo" id="info0">
+      <div class="navn" id="navn0"></div>
+      <div class="bar"><div class="fyld" id="liv0"></div></div>
+      <div class="sejre" id="sejre0"></div>
+    </div>
+    <div id="runde">Runde 1</div>
+    <div class="spillerinfo hoejre" id="info1">
+      <div class="navn" id="navn1"></div>
+      <div class="bar"><div class="fyld" id="liv1"></div></div>
+      <div class="sejre" id="sejre1"></div>
+    </div>
+  </div>
+
+  <button id="givOp" class="skjult">🏳️ Giv op</button>
+  <button id="bMusik" title="Musik til/fra">🎵</button>
+
+  <!-- styring: joystick til venstre, knapper til højre -->
+  <div id="styring" class="skjult">
+    <div id="joystickZone">
+      <div id="joystickBund"><div id="joystickKnap"></div></div>
+      <div id="joystickHjaelp">Træk her for at gå</div>
+    </div>
+    <div id="knapper">
+      <button id="bHop" class="knap"><span>⤒</span>Hop</button>
+      <button id="bUndvig" class="knap"><span>💨</span>Undvig</button>
+      <button id="bSlaa" class="knap stor"><span>⚔️</span>Slå</button>
+    </div>
+  </div>
+
+  <div id="besked"></div>
+
+  <!-- start -->
+  <div id="lobby" class="skaerm">
+    <h1>⚔️ Ridderspil 2D ⚔️</h1>
+    <div id="deltagBoks">
+      <input id="navnFelt" maxlength="14" placeholder="Dit navn" autocomplete="off" autocapitalize="words">
+      <div class="knaprad">
+        <button id="bRobot" class="stor-knap">🤖 1 spiller</button>
+        <button id="bDeltag" class="stor-knap">⚔️ 2 spillere</button>
+      </div>
+      <p class="lille-tekst kun-pc">1 spiller: du kæmper mod en robot-ridder. 2 spillere: mod en anden iPad.</p>
+      <a class="skift kun-pc" href="/upload">📸 Send billeder til computeren</a>
+    </div>
+    <div id="ventBoks" class="skjult">
+      <p id="duEr"></p>
+      <div id="ridderValg">
+        <span class="lille-tekst">Vælg din ridder:</span>
+        <button class="ridderKnap" data-ridder="gammel"><canvas width="110" height="140"></canvas><span>Den gamle</span></button>
+        <button class="ridderKnap" data-ridder="ny"><canvas width="110" height="140"></canvas><span>Den nye</span></button>
+      </div>
+      <div id="status0" class="status"></div>
+      <div id="status1" class="status"></div>
+      <button id="bKlar" class="stor-knap">Klar til kamp!</button>
+      <button id="bModRobot" class="skift skjult">🤖 Ingen at spille mod? Kæmp mod robotten</button>
+    </div>
+    <p id="fuld" class="skjult">Der er allerede to riddere med. Du kan se med.</p>
+  </div>
+
+  <div id="versus" class="skaerm skjult">
+    <div id="vs0" class="vsnavn"></div>
+    <div class="vs">VS</div>
+    <div id="vs1" class="vsnavn"></div>
+  </div>
+
+  <div id="opgrader" class="skaerm skjult">
+    <h2>Vælg en opgradering</h2>
+    <div id="kort"></div>
+    <p id="opgraderVent"></p>
+  </div>
+
+  <div id="slut" class="skaerm skjult">
+    <h1 id="slutTekst"></h1>
+    <button id="bNyKamp" class="stor-knap">Ny kamp</button>
+    <p id="slutVent"></p>
+  </div>
+
+  <div id="vend">Vend iPad'en på langs 🔄</div>
+  <div id="tilskuerBesked" class="skjult">Der er allerede to riddere i kampen – du ser bare med. Luk siden på den anden iPad/PC for at komme med.</div>
+  <div id="forbindelse" class="skjult">Forbindelsen til PC'en er væk – prøver igen…</div>
+
+  <script type="module" src="spil2d.js"></script>
+</body>
+</html>

@@ -1,0 +1,713 @@
+// 2D-udgaven af ridderspillet: egen baggrund og ridder, set helt fra siden.
+// Skærme, knapper og forbindelse er de samme som i 3D-udgaven (spil.js) – kun tegningen er anderledes.
+// Kører i sit eget "rum" på serveren (/ws2d), så 2D og 3D ikke blander sig.
+import { lavFigurer, tegnRidder, tegnHug, tegnBaggrund as tegnBaggrundsBillede, FARVER, RIDDER_HOEJDE, HEST_HOEJDE, BAGGRUND } from './tegning2d.js';
+import * as lyd from './lyd.js';
+import * as musik from './musik.js';
+import { lokalForbindelse } from './lokalt-spil.js';
+
+// Uden PC (1-spiller-udgaven, der kan gemmes på iPad'en): kampen mod robotten regnes her på iPad'en
+const UDEN_PC = document.documentElement.dataset.udenPc === '1';
+if (UDEN_PC) {
+  document.body.classList.add('uden-pc');
+  // gem spillet på iPad'en, så det også virker uden internet
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+
+const $ = (id) => document.getElementById(id);
+
+const OPGRADERINGER = [
+  { id: 'skjold',   ikon: '🛡️', titel: 'Skjold',      tekst: 'Tager 1/3 mindre skade' },
+  { id: 'svaerd',   ikon: '🗡️', titel: 'Bedre sværd', tekst: 'Slår hårdere og længere' },
+  { id: 'rustning', ikon: '🦺', titel: 'Rustning',    tekst: 'Flere liv' },
+  { id: 'hest',     ikon: '🐴', titel: 'Hest',        tekst: 'Meget hurtigere' },
+];
+
+// ---------- lærred ----------
+const laerred = $('laerred');
+const ctx = laerred.getContext('2d');
+let W = 0, H = 0, DPR = 1;
+// Spillet fylder den del af siden, man faktisk kan se. Er Safari zoomet ind (fx side-zoom på iPad),
+// er det kun et hjørne af siden – så lægges hele spillet (lærred, knapper og joystick) ind i det hjørne.
+function tilpasStoerrelse() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  const vv = window.visualViewport;
+  W = Math.round(vv ? vv.width : window.innerWidth);
+  H = Math.round(vv ? vv.height : window.innerHeight);
+  const rod = document.body.style;
+  rod.setProperty('--synlig-b', W + 'px');
+  rod.setProperty('--synlig-h', H + 'px');
+  rod.setProperty('--synlig-x', (vv ? vv.offsetLeft : 0) + 'px');
+  rod.setProperty('--synlig-y', (vv ? vv.offsetTop : 0) + 'px');
+  document.body.classList.toggle('lav', H <= 500);
+  laerred.width = Math.round(W * DPR);
+  laerred.height = Math.round(H * DPR);
+}
+window.addEventListener('resize', tilpasStoerrelse);
+tilpasStoerrelse();
+
+// iPad: siden skal altid passe til det, man kan se, så styringen kan nås.
+// Safari kan efterlade siden rullet op, når tastaturet lukker (efter man har skrevet sit navn),
+// eller være zoomet ind. Så flyttes spillet hen, hvor man kigger.
+function passTilSkaermen() {
+  if (document.activeElement && document.activeElement.tagName === 'INPUT') return; // mens man skriver
+  if (window.scrollX || window.scrollY) window.scrollTo(0, 0);
+  tilpasStoerrelse();
+}
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', passTilSkaermen);
+  window.visualViewport.addEventListener('scroll', passTilSkaermen);
+}
+window.addEventListener('orientationchange', () => setTimeout(passTilSkaermen, 300));
+window.addEventListener('pageshow', passTilSkaermen);
+document.addEventListener('focusout', () => setTimeout(passTilSkaermen, 100));
+setInterval(passTilSkaermen, 1000);
+// dobbelttryk må ikke zoome
+document.addEventListener('dblclick', (e) => e.preventDefault(), { passive: false });
+
+let figurer = null;
+lavFigurer().then((f) => { figurer = f; sendSkaerm('figurer klar'); }, (e) => send({ t: 'skaerm', hvorfor: 'figurer fejlede: ' + e.message }));
+
+// ---------- forbindelse til PC'en ----------
+let ws = null;
+let mitSlot = -1;
+let tilskuer = false;
+let senest = null;            // seneste tilstand fra serveren
+let senestTid = 0;
+let forrigeFase = '';
+
+function forbind() {
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  ws = UDEN_PC ? lokalForbindelse() : new WebSocket(`${proto}://${location.host}/ws2d`);
+  ws.onopen = () => {
+    $('forbindelse').classList.add('skjult');
+    sendSkaerm('forbundet');
+    // Var vi med før (fx iPad'en gik i dvale), hopper vi ind igen på samme plads
+    const gemt = sessionStorage.getItem('slot2d');
+    if (gemt !== null) send({ t: 'deltag', navn: sessionStorage.getItem('navn') || '', slot: Number(gemt), robot: sessionStorage.getItem('robot2d') === '1' });
+  };
+  ws.onmessage = (e) => modtag(JSON.parse(e.data));
+  ws.onclose = () => {
+    $('forbindelse').classList.remove('skjult');
+    setTimeout(forbind, 1500);
+  };
+}
+function send(b) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(b)); }
+
+// Fejlsøgning: skærmens mål, og hvor mange gange siden er indlæst, skrives i serverens log
+const indlaesninger = Number(sessionStorage.getItem('indlaesninger') || 0) + 1;
+sessionStorage.setItem('indlaesninger', String(indlaesninger));
+function sendSkaerm(hvorfor) {
+  const vv = window.visualViewport;
+  send({ t: 'skaerm', hvorfor, indlaesninger,
+    vindue: `${innerWidth}x${innerHeight}`, skaerm: `${screen.width}x${screen.height}`, dpr: devicePixelRatio,
+    vv: vv ? `${Math.round(vv.width)}x${Math.round(vv.height)} zoom ${vv.scale.toFixed(2)} @${Math.round(vv.offsetLeft)},${Math.round(vv.offsetTop)}` : '-',
+    rul: `${scrollX},${scrollY}`, side: `${document.documentElement.scrollWidth}x${document.documentElement.scrollHeight}`,
+    lærred: `${laerred.width}x${laerred.height}`, figurer: !!figurer, ua: navigator.userAgent.slice(0, 120) });
+}
+window.addEventListener('error', (e) => send({ t: 'skaerm', hvorfor: 'fejl: ' + e.message + ' ' + (e.filename || '').split('/').pop() + ':' + e.lineno }));
+window.addEventListener('unhandledrejection', (e) => send({ t: 'skaerm', hvorfor: 'fejl: ' + (e.reason && e.reason.message || e.reason) }));
+window.addEventListener('resize', () => setTimeout(() => sendSkaerm('ændret størrelse'), 300));
+forbind();
+
+function modtag(b) {
+  if (b.t === 'velkommen') {
+    mitSlot = b.slot;
+    tilskuer = false;
+    sessionStorage.setItem('slot2d', String(b.slot));
+    // den ridder, man sidst valgte på denne iPad
+    const ridder = localStorage.getItem('ridder2d');
+    if (ridder) send({ t: 'ridder', ridder });
+    return;
+  }
+  if (b.t === 'fuld') { tilskuer = true; mitSlot = -1; return; }
+  if (b.t === 'tilstand') {
+    senest = b;
+    senestTid = performance.now();
+    for (const h of b.haendelser || []) haendelse(h);
+    opdaterSkaerme(b);
+  }
+}
+
+// ---------- lyde og gnister ----------
+const gnister = [];
+let rystelse = 0;
+
+function haendelse(h) {
+  switch (h.type) {
+    case 'slag': lyd.spil('slag'); break;
+    case 'undvig': lyd.spil('undvig'); break;
+    case 'hop': lyd.spil('hop'); break;
+    case 'strejf': {
+      // kun spidsen: få hvide gnister, ingen skade
+      lyd.spil('strejf');
+      const p = visning[h.slot];
+      for (let i = 0; i < 5; i++) gnister.push({ x: p.x, y: 1.3 + p.y, vx: (Math.random() - 0.5) * 4, vy: Math.random() * 3, liv: 0.3, hvid: true });
+      break;
+    }
+    case 'ko': break;   // dødslyden kommer, når han falder om (se nedenfor)
+    case 'ramt': {
+      lyd.spil('ramt');
+      const p = visning[h.slot];
+      for (let i = 0; i < 16; i++) {
+        gnister.push({ x: p.x, y: 1.3 + p.y, vx: (Math.random() - 0.5) * 7, vy: Math.random() * 6, liv: 0.5 });
+      }
+      if (h.slot === mitSlot) rystelse = 0.35;
+      break;
+    }
+    case 'fase':
+      if (h.fase === 'versus') lyd.spil('tromme');
+      if (h.fase === 'kamp') lyd.spil('trompet');
+      break;
+  }
+}
+
+// ---------- skærme, knapper og joystick (samme som i 3D) ----------
+let givOpSikker = 0;
+
+function navnPaa(s) { return s.navn; }
+
+function opdaterSkaerme(b) {
+  const f = b.fase;
+  const [a, c] = b.spillere;
+  const mig = mitSlot >= 0 ? b.spillere[mitSlot] : null;
+  const anden = mitSlot >= 0 ? b.spillere[1 - mitSlot] : null;
+
+  $('lobby').classList.toggle('skjult', f !== 'lobby');
+  $('versus').classList.toggle('skjult', f !== 'versus');
+  $('opgrader').classList.toggle('skjult', !(f === 'opgrader' && mig));
+  $('slut').classList.toggle('skjult', f !== 'slut');
+  const iKamp = f === 'udgang' || f === 'kamp' || f === 'rundeSlut' || (f === 'opgrader' && !mig);
+  $('hud').classList.toggle('skjult', !iKamp);
+  $('styring').classList.toggle('skjult', !(mig && (f === 'kamp' || f === 'udgang')));
+  $('givOp').classList.toggle('skjult', !(mig && f === 'kamp'));
+
+  // lobby
+  const med = mitSlot >= 0;
+  $('deltagBoks').classList.toggle('skjult', med || tilskuer);
+  $('ventBoks').classList.toggle('skjult', !med);
+  $('fuld').classList.toggle('skjult', !tilskuer);
+  $('tilskuerBesked').classList.toggle('skjult', !(tilskuer && f !== 'lobby'));
+  if (med) {
+    $('duEr').textContent = `Du er den ${FARVER[mitSlot].navn} ridder`;
+    $('duEr').style.color = FARVER[mitSlot].css;
+    for (const s of b.spillere) {
+      const el = $('status' + s.slot);
+      el.style.color = FARVER[s.slot].css;
+      el.textContent = !s.forbundet
+        ? `${s.slot === 0 ? 'Rød' : 'Blå'}: venter på en spiller…`
+        : `${s.robot ? '🤖 ' : ''}${s.navn} (${s.ridder === 'ny' ? 'den nye' : 'den gamle'}): ${s.klar ? 'klar ✔' : 'gør sig klar…'}`;
+    }
+    visRidderValg(mig);
+    $('bModRobot').classList.toggle('skjult', !(f === 'lobby' && !anden.forbundet));
+    $('bKlar').disabled = mig.klar;
+    $('bKlar').textContent = mig.klar ? (anden.forbundet ? `Venter på ${anden.navn}…` : 'Venter på den anden spiller…') : 'Klar til kamp!';
+  }
+
+  // versus
+  if (f === 'versus' && forrigeFase !== 'versus') {
+    $('vs0').textContent = a.navn; $('vs1').textContent = c.navn;
+    for (const id of ['vs0', 'vs1']) { const el = $(id); el.style.animation = 'none'; void el.offsetWidth; el.style.animation = ''; }
+  }
+
+  // HUD
+  for (const s of b.spillere) {
+    $('navn' + s.slot).textContent = s.navn + (s.forbundet ? '' : ' (væk)');
+    $('liv' + s.slot).style.width = `${Math.max(0, (s.liv / s.maxLiv) * 100)}%`;
+    $('sejre' + s.slot).textContent = '★'.repeat(s.sejre) + '☆'.repeat(Math.max(0, b.runderForSejr - s.sejre));
+  }
+  $('runde').textContent = `Runde ${b.runde}`;
+
+  // store beskeder midt på skærmen
+  let tekst = '', lille = false;
+  if (f === 'udgang') tekst = `Runde ${b.runde}`;
+  else if (f === 'kamp' && b.faseTid < 1) tekst = 'KÆMP!';
+  else if (f === 'kamp' && b.spillere.some((s) => !s.forbundet)) {
+    tekst = `Venter på ${b.spillere.find((s) => !s.forbundet).navn}…`; lille = true;
+  } else if (f === 'rundeSlut') {
+    const v = b.spillere[b.rundeVinder];
+    tekst = b.opgivet >= 0 ? `${b.spillere[b.opgivet].navn} gav op!` : `${v.navn} vinder runden!`;
+    lille = true;
+  } else if (f === 'opgrader' && !mig) tekst = 'Opgraderer…';
+  $('besked').textContent = tekst;
+  $('besked').classList.toggle('lille', lille);
+  $('besked').style.color = f === 'rundeSlut' ? FARVER[b.rundeVinder].css : '#fff';
+
+  // opgraderinger
+  if (f === 'opgrader' && mig) {
+    if (forrigeFase !== 'opgrader' || $('kort').childElementCount === 0) bygKort();
+    for (const k of $('kort').children) {
+      const har = mig.opgraderinger.includes(k.dataset.id);
+      k.disabled = har || mig.klar;
+      k.querySelector('.tekst').textContent = har ? 'Den har du!' : OPGRADERINGER.find((o) => o.id === k.dataset.id).tekst;
+    }
+    $('opgraderVent').textContent = mig.klar ? `Venter på at ${anden.navn} vælger…` : `${mig.navn}, hvad vil du have?`;
+  } else {
+    $('kort').innerHTML = '';
+  }
+
+  // slut
+  if (f === 'slut') {
+    const v = b.spillere[b.vinder];
+    $('slutTekst').textContent = `🏆 ${v.navn} vinder kampen!`;
+    $('slutTekst').style.color = FARVER[v.slot].css;
+    $('bNyKamp').classList.toggle('skjult', !mig);
+    $('bNyKamp').disabled = !!(mig && mig.klar);
+    $('slutVent').textContent = mig && mig.klar ? `Venter på ${anden.navn}…` : '';
+  }
+
+  if (f !== 'kamp') { givOpSikker = 0; $('givOp').classList.remove('sikker'); $('givOp').textContent = '🏳️ Giv op'; }
+
+  // Riddermusik: starter forfra, når en bane går i gang, kører i ring, og stopper, når nogen har vundet
+  const iBane = (x) => x === 'udgang' || x === 'kamp';
+  if (iBane(f) && (!iBane(forrigeFase) || !musik.spillerNu())) musik.start();
+  else if (!iBane(f) && musik.spillerNu()) musik.stop();
+
+  forrigeFase = f;
+}
+
+function bygKort() {
+  $('kort').innerHTML = '';
+  for (const o of OPGRADERINGER) {
+    const k = document.createElement('button');
+    k.className = 'kort';
+    k.dataset.id = o.id;
+    k.innerHTML = `<div class="ikon">${o.ikon}</div><div class="titel">${o.titel}</div><div class="tekst"></div>`;
+    k.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      if (k.disabled) return;
+      lyd.spil('klik');
+      k.classList.add('valgt');
+      send({ t: 'opgrader', id: o.id });
+    });
+    $('kort').appendChild(k);
+  }
+}
+
+// ---------- knapper ----------
+const navnFelt = $('navnFelt');
+navnFelt.value = localStorage.getItem('navn') || '';
+// robot = true: 1 spiller mod robot-ridderen. false: 2 spillere (hver sin iPad).
+function deltag(robot) {
+  lyd.laasOp();
+  const navn = navnFelt.value.trim() || '';
+  localStorage.setItem('navn', navn);
+  sessionStorage.setItem('navn', navn);
+  sessionStorage.setItem('robot2d', robot ? '1' : '0');
+  navnFelt.blur();
+  send({ t: 'deltag', navn, robot });
+}
+$('bDeltag').addEventListener('click', () => deltag(false));
+$('bRobot').addEventListener('click', () => deltag(true));
+$('bModRobot').addEventListener('click', () => { lyd.spil('klik'); sessionStorage.setItem('robot2d', '1'); send({ t: 'robot' }); });
+navnFelt.addEventListener('keydown', (e) => { if (e.key === 'Enter') deltag(false); });
+// musik til/fra (huskes på iPad'en)
+function visMusikKnap() { $('bMusik').textContent = musik.erTaendt() ? '🎵' : '🔇'; }
+$('bMusik').addEventListener('click', () => { lyd.laasOp(); musik.saetTaendt(!musik.erTaendt()); visMusikKnap(); });
+visMusikKnap();
+// Vælg ridder: den gamle eller nye ridder
+let tegnetValg = '';
+function visRidderValg(mig) {
+  for (const knap of document.querySelectorAll('.ridderKnap')) knap.classList.toggle('valgt', knap.dataset.ridder === mig.ridder);
+  if (!figurer || tegnetValg === String(mig.slot)) return;
+  tegnetValg = String(mig.slot);
+  for (const knap of document.querySelectorAll('.ridderKnap')) {
+    const c = knap.querySelector('canvas'), g = c.getContext('2d');
+    g.clearRect(0, 0, c.width, c.height);
+    g.save();
+    g.translate(c.width * 0.55, c.height - 6);
+    g.scale(-0.16, 0.16);   // kigger mod højre
+    tegnRidder(g, figurer, { slot: mig.slot, ridder: knap.dataset.ridder, opgraderinger: [], ramtT: 9, y: 0, slagT: -1, undvigT: -1 },
+      { gangTid: 0, gaarMaengde: 0, ko: 0, undvigRetning: 1 }, FARVER[mig.slot]);
+    g.restore();
+  }
+}
+for (const knap of document.querySelectorAll('.ridderKnap')) {
+  knap.addEventListener('click', () => {
+    lyd.spil('klik');
+    localStorage.setItem('ridder2d', knap.dataset.ridder);
+    send({ t: 'ridder', ridder: knap.dataset.ridder });
+  });
+}
+$('bKlar').addEventListener('click', () => { lyd.laasOp(); lyd.spil('klik'); send({ t: 'klar' }); });
+$('bNyKamp').addEventListener('click', () => { lyd.spil('klik'); send({ t: 'klar' }); });
+
+function knap(id, handling) {
+  $(id).addEventListener('pointerdown', (e) => { e.preventDefault(); lyd.laasOp(); handling(); });
+}
+knap('bSlaa', () => send({ t: 'slaa' }));
+knap('bHop', () => send({ t: 'hop' }));
+knap('bUndvig', () => send({ t: 'undvig', x: bevaegVerden.x, z: bevaegVerden.z }));
+$('givOp').addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  const nu = performance.now();
+  if (givOpSikker && nu - givOpSikker < 2500) {
+    send({ t: 'givOp' });
+    givOpSikker = 0;
+  } else {
+    givOpSikker = nu;
+    $('givOp').classList.add('sikker');
+    $('givOp').textContent = 'Sikker? Tryk igen';
+    setTimeout(() => { if (givOpSikker === nu) { givOpSikker = 0; $('givOp').classList.remove('sikker'); $('givOp').textContent = '🏳️ Giv op'; } }, 2500);
+  }
+});
+document.addEventListener('gesturestart', (e) => e.preventDefault());
+
+// ---------- joystick (og tastatur til PC) ----------
+const joy = { x: 0, y: 0, id: null, cx: 0, cy: 0 };
+const zone = $('joystickZone'), bund = $('joystickBund'), knop = $('joystickKnap');
+const JOY_R = 60;
+
+zone.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  lyd.laasOp();
+  if (joy.id !== null) return;
+  joy.id = e.pointerId;
+  zone.setPointerCapture(e.pointerId);
+  const r = zone.getBoundingClientRect();
+  joy.cx = e.clientX; joy.cy = e.clientY;
+  bund.style.left = `${e.clientX - r.left}px`;
+  bund.style.top = `${e.clientY - r.top}px`;
+  $('joystickHjaelp').style.opacity = 0;
+});
+zone.addEventListener('pointermove', (e) => {
+  if (e.pointerId !== joy.id) return;
+  let dx = e.clientX - joy.cx, dy = e.clientY - joy.cy;
+  const l = Math.hypot(dx, dy);
+  if (l > JOY_R) { dx *= JOY_R / l; dy *= JOY_R / l; }
+  joy.x = dx / JOY_R; joy.y = dy / JOY_R;
+  knop.style.transform = `translate(${dx}px, ${dy}px)`;
+});
+function slipJoy(e) {
+  if (e.pointerId !== joy.id) return;
+  joy.id = null; joy.x = 0; joy.y = 0;
+  knop.style.transform = '';
+}
+zone.addEventListener('pointerup', slipJoy);
+zone.addEventListener('pointercancel', slipJoy);
+
+const taster = new Set();
+window.addEventListener('keydown', (e) => {
+  if (e.target === navnFelt) return;
+  if (e.repeat) return;
+  taster.add(e.code);
+  lyd.laasOp();
+  if (e.code === 'Space') { send({ t: 'hop' }); e.preventDefault(); }
+  if (e.code === 'KeyJ' || e.code === 'Enter') send({ t: 'slaa' });
+  if (e.code === 'KeyK' || e.code === 'ShiftLeft') send({ t: 'undvig', x: bevaegVerden.x, z: bevaegVerden.z });
+});
+window.addEventListener('keyup', (e) => taster.delete(e.code));
+window.addEventListener('blur', () => taster.clear());
+
+function styreRetning() {
+  let x = joy.x, y = joy.y;
+  if (taster.has('KeyA') || taster.has('ArrowLeft')) x -= 1;
+  if (taster.has('KeyD') || taster.has('ArrowRight')) x += 1;
+  if (taster.has('KeyW') || taster.has('ArrowUp')) y -= 1;
+  if (taster.has('KeyS') || taster.has('ArrowDown')) y += 1;
+  const l = Math.hypot(x, y);
+  if (l > 1) { x /= l; y /= l; }
+  if (l < 0.15) { x = 0; y = 0; }
+  return { x, y };
+}
+
+// I 2D kan man kun gå til venstre og højre
+const bevaegVerden = { x: 0, z: 0 };
+let sidstSendt = { x: 9 }, sidstSendtTid = 0;
+function sendBevaegelse(nu) {
+  bevaegVerden.x = styreRetning().x;
+  const aendret = Math.abs(bevaegVerden.x - sidstSendt.x) > 0.05;
+  if ((aendret && nu - sidstSendtTid > 40) || nu - sidstSendtTid > 250) {
+    send({ t: 'bevaeg', x: +bevaegVerden.x.toFixed(2), z: 0 });
+    sidstSendt = { x: bevaegVerden.x };
+    sidstSendtTid = nu;
+  }
+}
+
+// ---------- baggrunden: borge med træerne ----------
+// Portene står ved x = -15,6 og +15,6 meter. Ridderne er lige så høje som porten.
+const PORT_X = 15.6;
+const BG = { midt: BAGGRUND.midt, pxPrMeter: BAGGRUND.pxPrPort / (2 * PORT_X), jord: BAGGRUND.jord, w: BAGGRUND.w, h: BAGGRUND.h };
+const PORT_HOEJDE = BAGGRUND.portHoejde;
+const OP_PR_METER = PORT_HOEJDE / 2;   // hop: en ridder på 2 m er lige så høj som porten
+
+// Der er zoomet godt ind: en borg fylder hele skærmen i højden (SYNLIG_HOEJDE pixels af billedet).
+// Går ridderne langt fra hinanden, zoomer kameraet lidt ud, så man kan se dem begge.
+// Når en ridder dør, zoomer kameraet lidt mere ind på ham.
+const SYNLIG_HOEJDE = 165 * BAGGRUND.video.s;
+// På startskærmen (lobby) ses hele billedet med begge borge (oversigt = 1).
+let Z = 1, gy = 0, zoomFaktor = 0, oversigt = 1;
+function maal() {
+  const fylder = Math.max(H / BG.h, W / BG.w);                 // billedet fylder hele skærmen
+  const heleBilledet = Math.min(H / BG.h, W / BG.w);           // hele billedet kan ses
+  const mindst = fylder + (heleBilledet - fylder) * oversigt;
+  Z = Math.max(mindst, (H / SYNLIG_HOEJDE) * zoomFaktor);      // skærm-px pr. billed-px
+  gy = Math.max(H - (BG.h - BG.jord) * Z, Math.min(H * 0.76, BG.jord * Z)); // hvor jorden er på skærmen
+}
+
+function tegnBaggrund() {
+  ctx.fillStyle = '#8ab6ec';
+  ctx.fillRect(0, 0, W, gy);
+  ctx.fillStyle = '#5a8f2e';
+  ctx.fillRect(0, gy, W, H - gy);
+  if (!figurer) return;
+  // porten er lukket, før kampen starter, går op i starten af første runde (videoen),
+  // og bagefter er det det skarpe billede med åben port hele tiden
+  ctx.save();
+  ctx.translate(W / 2 - kamX * Z, gy - BG.jord * Z);
+  ctx.scale(Z, Z);
+  tegnBaggrundsBillede(ctx, figurer.baggrund, portBillede());
+  ctx.restore();
+}
+
+// Ude af porten går ridderen ned over vindebroen og kæmper lidt længere fremme (pixels ned i billedet)
+function fremme(x) {
+  return BAGGRUND.frem * Math.max(0, Math.min(1, (PORT_X - Math.abs(x)) / 1.5));
+}
+
+// 0 = porten er lukket, 1 = porten står åben
+function portBillede() {
+  if (!senest) return 0;
+  const f = senest.fase;
+  if (f === 'lobby' || f === 'versus') return 0;
+  if (f === 'udgang' && senest.runde === 1) {
+    const t = senest.faseTid + (performance.now() - senestTid) / 1000;
+    return Math.min(1, t / (figurer.baggrund.info.antal / figurer.baggrund.info.fps));
+  }
+  return 1;
+}
+
+// Inde i porten er der mørkt: ridderen er mørkest inde i borgen og bliver lysere, mens han går ud.
+// Uden for porten er det bare borgenes skygge på græsset (som den er i billedet).
+function moerkeVed(x) {
+  const ude = PORT_X - Math.abs(x);                  // meter uden for porten (negativ = inde i borgen)
+  const iPorten = Math.abs(x) < PORT_X + 1 ? Math.max(0, Math.min(1, 1 - ude / 2.5)) * 0.75 : 0;
+  const graes = figurer.skygge[Math.round(BG.midt + x * BG.pxPrMeter)] || 0;
+  return Math.max(iPorten, graes);
+}
+
+// ---------- tegning hvert billede ----------
+const visning = [0, 1].map(() => ({ x: 0, y: 0, init: false, vx: 0, gangTid: 0, gaarMaengde: 0, ko: 0, undvigRetning: 1, retning: 1 }));
+let kamX = BG.w / 2;       // midten af skærmen, i tegningens pixels
+let tid = performance.now();
+
+function tegn() {
+  requestAnimationFrame(tegn);
+  const nu = performance.now();
+  const dt = Math.min(0.05, (nu - tid) / 1000);
+  tid = nu;
+
+  let alder = 0;
+  if (senest) {
+    alder = (nu - senestTid) / 1000;
+    const k = 1 - Math.exp(-18 * dt);
+    for (const s of senest.spillere) {
+      const v = visning[s.slot];
+      if (!v.init || (senest.fase === 'udgang' && senest.faseTid < 0.1)) Object.assign(v, { x: s.x, y: s.y, init: true });
+      const px = v.x;
+      v.x += (s.x - v.x) * k; v.y += (s.y - v.y) * k;
+      v.vx = (v.x - px) / Math.max(dt, 1e-3);
+      v.retning = s.yaw >= 0 ? 1 : -1;
+      if (s.ganger) v.gangTid += dt;
+      v.gaarMaengde += ((s.ganger ? 1 : 0) - v.gaarMaengde) * (1 - Math.exp(-10 * dt));
+      if (s.undvigT >= 0 && Math.abs(v.vx) > 1) v.undvigRetning = Math.sign(v.vx) * v.retning;
+      // død: videoen spiller, og så bliver han liggende, indtil næste runde starter
+      const efterRunden = ['rundeSlut', 'opgrader', 'slut'].includes(senest.fase);
+      // døde han oppe i et hop, falder han først ned – videoen starter, når han rammer jorden
+      const forKo = v.ko;
+      v.ko = efterRunden && s.liv <= 0 && (v.ko > 0 || v.y < 0.02) ? v.ko + dt : 0;
+      // dødslyden fra videoer: én til hver ridder
+      if (forKo === 0 && v.ko > 0) lyd.spilFil(s.ridder === 'ny' ? 'billeder/doedslyd-ny.wav' : 'billeder/doedslyd-gammel.wav');
+    }
+    opdaterKnapNedtaelling(alder);
+    if (mitSlot >= 0 && senest.fase === 'kamp') sendBevaegelse(nu);
+    else if (bevaegVerden.x) { bevaegVerden.x = 0; send({ t: 'bevaeg', x: 0, z: 0 }); }
+  }
+
+  maal();
+  styrKamera(dt);
+
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.imageSmoothingQuality = 'high';
+  if (rystelse > 0) {
+    rystelse = Math.max(0, rystelse - dt);
+    ctx.translate((Math.random() - 0.5) * rystelse * 30, (Math.random() - 0.5) * rystelse * 30);
+  }
+  tegnBaggrund();
+
+  const iSpil = senest && senest.fase !== 'lobby' && senest.fase !== 'versus';
+  if (figurer && senest && iSpil) {
+    // Samme billede på begge iPads: rød først, blå ovenpå – men den, der slår, står altid forrest
+    const raekke = senest.spillere[0].slagT >= 0 && senest.spillere[1].slagT < 0 ? [1, 0] : [0, 1];
+    for (const slot of raekke) tegnEn(senest.spillere[slot], visning[slot], alder);
+    tegnGnister(dt);
+  }
+}
+
+function tilSkaerm(x, y) {
+  return [W / 2 + (BG.midt + x * BG.pxPrMeter - kamX) * Z, gy + (fremme(x) - y * OP_PR_METER) * Z];
+}
+
+function tegnEn(s0, v, alder) {
+  const frem = (t, max) => (t >= 0 ? Math.min(t + alder, max) : -1);
+  const varighed = senest.slagVarighed || 0.75;
+  const s = { ...s0, slagT: frem(s0.slagT, varighed), slagVarighed: varighed, undvigT: frem(s0.undvigT, 0.35), ramtT: s0.ramtT + alder };
+  const hest = s.opgraderinger.includes('hest');
+  const [sx, sy] = tilSkaerm(v.x, v.y);
+  const [, jordY] = tilSkaerm(v.x, 0);
+  const k = (PORT_HOEJDE / RIDDER_HOEJDE) * Z;    // skærm-px pr. pixel på ridder-tegningen
+  // mens porten går op, er ridderen stadig inde bag porten
+  if (portBillede() < 0.3) return;
+
+  // ridderen: på tegningen kigger han mod venstre, så han spejles, når han skal kigge mod højre.
+  // Han tegnes først på et lærred for sig, så han kan gøres mørkere og få en skygge i sin egen form.
+  tegnMedSkygge(sx, sy, jordY, k, hest, moerkeVed(v.x), 0.5 / (1 + v.y), (g) => {
+    g.scale(-v.retning * k, k);
+    tegnRidder(g, figurer, s, v, FARVER[s.slot]);
+  });
+
+  // hugget
+  ctx.save();
+  ctx.translate(sx, sy);
+  ctx.scale(v.retning * k, k);
+  if (hest) tegnHug(ctx, s.slagT, s.opgraderinger.includes('svaerd'), hest); // til fods: videoen viser selv hugget
+  ctx.restore();
+
+  // navn over hovedet
+  if (v.ko <= 0) {
+    const top = sy - (RIDDER_HOEJDE + 50 + (hest ? HEST_HOEJDE : 0)) * k;
+    ctx.save();
+    ctx.font = `800 ${Math.round(Math.max(13, Math.min(20, k * 140)))}px system-ui, -apple-system, "Segoe UI", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.lineWidth = 4; ctx.strokeStyle = '#000a';
+    ctx.strokeText(s.navn, sx, top);
+    ctx.fillStyle = FARVER[s.slot].css;
+    ctx.fillText(s.navn, sx, top);
+    ctx.restore();
+  }
+}
+
+// Tegn ridderen på et lærred for sig. Derfra laves:
+//  - skyggen: ridderens form, helt mørk, lagt ned på græsset (som borgenes skygger i billedet)
+//  - ridderen selv, lidt mørkere, hvis han står i skygge eller inde i porten
+const ridderLaerred = document.createElement('canvas');
+const ridderCtx = ridderLaerred.getContext('2d');
+const formLaerred = document.createElement('canvas');
+const formCtx = formLaerred.getContext('2d');
+const SKYGGE_FLAD = 0.3;    // hvor fladt skyggen ligger på jorden
+const SKYGGE_SKRAA = 0.45;  // hvor meget skyggen hælder (mod venstre, som borgenes skygger)
+function tegnMedSkygge(sx, sy, jordY, k, hest, moerke, skyggeStyrke, tegnHam) {
+  const B = (RIDDER_HOEJDE * 3.4 + (hest ? HEST_HOEJDE * 2 : 0)) * k;  // stort nok til en død ridder, der ligger ned
+  const px = Math.ceil(B * DPR);
+  for (const c of [ridderLaerred, formLaerred]) if (c.width !== px) { c.width = px; c.height = px; }
+  const FOD = 0.72;   // fødderne står 72 % nede på lærredet
+  const g = ridderCtx;
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.globalCompositeOperation = 'source-over';
+  g.clearRect(0, 0, px, px);
+  g.setTransform(DPR, 0, 0, DPR, 0, 0);
+  g.imageSmoothingQuality = 'high';
+  g.save();
+  g.translate(B / 2, B * FOD);
+  tegnHam(g);
+  g.restore();
+
+  // skyggen i ridderens form
+  const f = formCtx;
+  f.setTransform(1, 0, 0, 1, 0, 0);
+  f.globalCompositeOperation = 'source-over';
+  f.clearRect(0, 0, px, px);
+  f.drawImage(ridderLaerred, 0, 0);
+  f.globalCompositeOperation = 'source-in';
+  f.fillStyle = '#000';
+  f.fillRect(0, 0, px, px);
+  ctx.save();
+  ctx.globalAlpha = skyggeStyrke;
+  // spejlet ned i græsset fra fødderne, trykket flad og skrå
+  ctx.transform(1, 0, SKYGGE_SKRAA, -SKYGGE_FLAD, sx, jordY);
+  ctx.drawImage(formLaerred, 0, 0, px, px, -B / 2, -B * FOD, B, B);
+  ctx.restore();
+
+  // mørk plet lige under fødderne, så skyggen hænger fast ved fødderne
+  // (skyggen af de tynde ben er næsten usynlig, så ellers ser det ud, som om den starter længere nede)
+  const rx = RIDDER_HOEJDE * (hest ? 0.42 : 0.17) * k, ry = rx * 0.3;
+  ctx.save();
+  ctx.globalAlpha = Math.min(1, skyggeStyrke * 1.6);
+  ctx.translate(sx - rx * 0.12, jordY + ry * 0.15);
+  ctx.scale(1, ry / rx);
+  const pletFarve = ctx.createRadialGradient(0, 0, 0, 0, 0, rx);
+  pletFarve.addColorStop(0, 'rgba(0, 0, 0, 0.6)');
+  pletFarve.addColorStop(0.6, 'rgba(0, 0, 0, 0.35)');
+  pletFarve.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = pletFarve;
+  ctx.beginPath(); ctx.arc(0, 0, rx, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+
+  // ridderen, lidt mørkere i skygge
+  if (moerke > 0.02) {
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalCompositeOperation = 'source-atop';
+    g.fillStyle = `rgba(8, 12, 8, ${moerke})`;
+    g.fillRect(0, 0, px, px);
+  }
+  ctx.drawImage(ridderLaerred, 0, 0, px, px, sx - B / 2, sy - B * FOD, B, B);
+}
+
+function tegnGnister(dt) {
+  ctx.save();
+  ctx.fillStyle = '#ffe066';
+  const r = Math.max(3, Z * 3);
+  for (let i = gnister.length - 1; i >= 0; i--) {
+    const g = gnister[i];
+    g.liv -= dt;
+    g.vy -= 12 * dt;
+    g.x += g.vx * dt; g.y += g.vy * dt;
+    if (g.liv <= 0) { gnister.splice(i, 1); continue; }
+    const [x, y] = tilSkaerm(g.x, g.y);
+    ctx.fillStyle = g.hvid ? '#ffffff' : '#ffe066';
+    ctx.fillRect(x - r / 2, y - r / 2, r, r);
+  }
+  ctx.restore();
+}
+
+function opdaterKnapNedtaelling(alder) {
+  if (mitSlot < 0) return;
+  const s = senest.spillere[mitSlot];
+  $('bSlaa').style.setProperty('--cd', Math.max(0, (s.slagKlar - alder) / 1.0).toFixed(3));
+  $('bUndvig').style.setProperty('--cd', Math.max(0, (s.undvigKlar - alder) / 1.5).toFixed(3));
+}
+
+// I starten: hver iPad viser sin egen ridder, der går ud af sin egen borg.
+// Under kampen: kameraet står midt mellem ridderne (ens på begge iPads).
+// Når en ridder er død: kameraet zoomer lidt mere ind på ham.
+function styrKamera(dt) {
+  const f = senest ? senest.fase : 'lobby';
+  const egenStart = mitSlot >= 0 && (f === 'versus' || f === 'udgang');
+  const doed = senest && ['rundeSlut', 'opgrader', 'slut'].includes(f) ? senest.spillere.find((s) => s.liv <= 0) : null;
+  let maalM = 0, maalZoom = 1;
+  const iLobby = f === 'lobby';
+  oversigt += ((iLobby ? 1 : 0) - oversigt) * (1 - Math.exp(-2.5 * dt));
+  if (iLobby) {
+    maalZoom = 0;                       // hele billedet
+  } else if (egenStart) {
+    const side = mitSlot === 0 ? -1 : 1;
+    maalM = f === 'versus' ? side * PORT_X : visning[mitSlot].x;
+    maalZoom = 1.1;
+  } else if (doed) {
+    maalM = visning[doed.slot].x;
+    maalZoom = 1.4;
+  } else if (senest && (f === 'udgang' || f === 'kamp' || f === 'rundeSlut' || f === 'opgrader' || f === 'slut')) {
+    maalM = (visning[0].x + visning[1].x) / 2;
+    // begge riddere skal kunne ses, med plads omkring dem
+    const bredde = (Math.abs(visning[0].x - visning[1].x) + 7) * BG.pxPrMeter;
+    maalZoom = Math.min(1, W / bredde / (H / SYNLIG_HOEJDE));
+  }
+  zoomFaktor += (maalZoom - zoomFaktor) * (1 - Math.exp(-2.5 * dt));
+  let maalX = BG.midt + maalM * BG.pxPrMeter;
+  const halv = W / 2 / Z;
+  maalX = halv * 2 >= BG.w ? BG.w / 2                       // hele billedet kan ses: midt på skærmen
+    : Math.max(halv, Math.min(BG.w - halv, maalX));        // ellers aldrig ud over tegningens kant
+  kamX += (maalX - kamX) * (1 - Math.exp(-4 * dt));
+}
+
+tegn();
