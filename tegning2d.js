@@ -170,7 +170,7 @@ function fjernPolygon(lae, d, punkter) {
 
 // Indlæs tegningerne og lav alle dele (én gang)
 export async function lavFigurer() {
-  const [tegning, skarp, baggrundArk, baggrundInfo, angrebArk, angrebInfo, doedArk, doedInfo, nyBillede, nyInfo, nySlagArk, nySlagInfo, nyDoedArk, nyDoedInfo] = await Promise.all([
+  const [tegning, skarp, baggrundArk, baggrundInfo, angrebArk, angrebInfo, doedArk, doedInfo, nyBillede, nyInfo, nySlagArk, nySlagInfo, nyDoedArk, nyDoedInfo, nyDoedFjer] = await Promise.all([
     hentBillede('billeder/ridder-og-hest.jpg'),
     // skarpe billede af borgene med træerne – bruges, når portens video er færdig
     hentBillede('billeder/IMG_3575.JPG'),
@@ -192,6 +192,7 @@ export async function lavFigurer() {
     // video af den nye ridder, der dør ("lyd red"): hovedet ryger af, og han falder om
     hentBillede('billeder/ridder-ny-doed.png'),
     fetch('billeder/ridder-ny-doed.json').then((r) => r.json()),
+    hentBillede('billeder/ridder-ny-doed-fjer.png'),   // hvor fjeren på hjelmen er i hvert billede
   ]);
   const uden = fjernPapir(tegning);
   const riddere = FARVER.map((f) => {
@@ -215,9 +216,9 @@ export async function lavFigurer() {
   const baggrund = { ark: baggrundArk, info: baggrundInfo, skarp };
   baggrund.porte = PORT_MASKER.map((m) => lavAabenPort(baggrund, m));
   const ny = lavNyRidder(nyBillede, nyInfo, nySlagArk, nySlagInfo);
-  // dødsvideoen har egne farver på begge hold: blodet og trøjen har præcis samme røde farve,
-  // så trøjen kan ikke farves blå, uden at blodet også bliver blåt
-  ny.doed = { ark: nyDoedArk, info: nyDoedInfo };
+  // I dødsvideoen er det fjeren på hjelmen, der viser holdet – blodet og remmen over brystet har
+  // præcis samme røde farve, så de bliver røde på begge hold. På blåt hold bliver fjeren blå.
+  ny.doed = { ark: FARVER.map((f, i) => (i === 0 ? nyDoedArk : farvMedMaske(nyDoedArk, BLAA_HUE, nyDoedFjer))), info: nyDoedInfo };
   return { riddere, hest, baggrund, angrebInfo, doedInfo, ny, skygge: lavSkygge(skarp) };
 }
 
@@ -398,6 +399,18 @@ function farvRoedOm(kilde, hue, omraader) {
   }
   return c;
 }
+// farver de røde pixels om, men kun dér hvor masken er (fx fjeren i dødsvideoen)
+function farvMedMaske(kilde, hue, maske) {
+  const helt = [{ x: 0, y: 0, w: kilde.width, h: kilde.height }];
+  const kun = lavLaerred(kilde.width, kilde.height), kg = kun.getContext('2d');
+  kg.drawImage(farvRoedOm(kilde, hue, helt), 0, 0);
+  kg.globalCompositeOperation = 'destination-in';
+  kg.drawImage(maske, 0, 0);
+  const c = lavLaerred(kilde.width, kilde.height), g = c.getContext('2d');
+  g.drawImage(kilde, 0, 0);
+  g.drawImage(kun, 0, 0);
+  return c;
+}
 function lavNyRidder(billede, info, slagArk, slagInfo) {
   const W = billede.width, H = billede.height;
   const klipFra = (kilde, punkter) => klipPolygon(kilde, { x: 0, y: 0, w: W, h: H }, punkter);
@@ -443,7 +456,7 @@ function tegnNyRidder(ctx, figurer, s, v, farve) {
 
   // Død: video af den nye ridder – og så bliver han liggende, indtil næste runde starter
   if (v.ko > 0 && ny.doed) {
-    tegnArkBillede(ctx, ny.doed.ark, ny.doed.info, Math.floor(v.ko * ny.doed.info.fps));
+    tegnArkBillede(ctx, ny.doed.ark[s.slot], ny.doed.info, Math.floor(v.ko * ny.doed.info.fps));
     return;
   }
   ctx.save();

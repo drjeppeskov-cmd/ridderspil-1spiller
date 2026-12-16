@@ -29,11 +29,23 @@ const ctx = laerred.getContext('2d');
 let W = 0, H = 0, DPR = 1;
 // Spillet fylder den del af siden, man faktisk kan se. Er Safari zoomet ind (fx side-zoom på iPad),
 // er det kun et hjørne af siden – så lægges hele spillet (lærred, knapper og joystick) ind i det hjørne.
+const FRA_HJEMMESKAERM = navigator.standalone === true ||
+  window.matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches;
+if (FRA_HJEMMESKAERM) document.documentElement.classList.add('hjemmeskaerm');
 function tilpasStoerrelse() {
   DPR = Math.min(window.devicePixelRatio || 1, 2);
   const vv = window.visualViewport;
   W = Math.round(vv ? vv.width : window.innerWidth);
   H = Math.round(vv ? vv.height : window.innerHeight);
+  // Startet fra hjemmeskærmen: Safari kan måle skærmen for lav (uden statuslinjen), så der kom en
+  // blå stribe i bunden. Der er hverken zoom eller adresselinje, så spillet fylder hele skærmen.
+  if (FRA_HJEMMESKAERM) {
+    const lang = Math.max(screen.width, screen.height), kort = Math.min(screen.width, screen.height);
+    const liggende = window.innerWidth > window.innerHeight;
+    const sw = liggende ? lang : kort, sh = liggende ? kort : lang;
+    // (kun hvis spillet næsten fylder skærmen – ikke hvis det kører i et mindre vindue ved siden af noget andet)
+    if (W > sw * 0.85 && H > sh * 0.8) { W = Math.max(W, sw); H = Math.max(H, sh); }
+  }
   const rod = document.body.style;
   rod.setProperty('--synlig-b', W + 'px');
   rod.setProperty('--synlig-h', H + 'px');

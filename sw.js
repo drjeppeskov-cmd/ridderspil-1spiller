@@ -1,5 +1,5 @@
 // Gemmer spillet på iPad'en, så det virker uden internet. Lavet af bygg-1spiller.mjs.
-const VERSION = 'ridderspil-d06737768953';
+const VERSION = 'ridderspil-23c784110e47';
 const FILER = [
   "./",
   "billeder/IMG_3575.JPG",
@@ -8,6 +8,7 @@ const FILER = [
   "billeder/doedslyd-gammel.wav",
   "billeder/doedslyd-ny.wav",
   "billeder/ikon-1spiller.png",
+  "billeder/ridder-ny-doed-fjer.png",
   "billeder/ridder-ny-doed.json",
   "billeder/ridder-ny-doed.png",
   "billeder/ridder-ny-slag.json",
