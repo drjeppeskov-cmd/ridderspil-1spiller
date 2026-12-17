@@ -12,6 +12,14 @@ if (UDEN_PC) {
   document.body.classList.add('uden-pc');
   // gem spillet på iPad'en, så det også virker uden internet
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  // udgaven står med småt på startskærmen, så man kan se, om iPad'en har fået den nyeste
+  const udgave = document.documentElement.dataset.udgave;
+  if (udgave) {
+    const p = document.createElement('p');
+    p.className = 'lille-tekst udgave';
+    p.textContent = 'udgave ' + udgave;
+    document.getElementById('deltagBoks').appendChild(p);
+  }
 }
 
 const $ = (id) => document.getElementById(id);
@@ -32,6 +40,10 @@ let W = 0, H = 0, DPR = 1;
 const FRA_HJEMMESKAERM = navigator.standalone === true ||
   window.matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches;
 if (FRA_HJEMMESKAERM) document.documentElement.classList.add('hjemmeskaerm');
+// usynlig kasse på hele skærmen (100lvh), som bruges til at måle skærmen fra hjemmeskærmen
+const maaler = document.createElement('div');
+maaler.style.cssText = 'position:fixed;left:0;top:0;width:100vw;height:100vh;height:100lvh;visibility:hidden;pointer-events:none';
+document.documentElement.appendChild(maaler);
 function tilpasStoerrelse() {
   DPR = Math.min(window.devicePixelRatio || 1, 2);
   const vv = window.visualViewport;
@@ -45,6 +57,9 @@ function tilpasStoerrelse() {
     const sw = liggende ? lang : kort, sh = liggende ? kort : lang;
     // (kun hvis spillet næsten fylder skærmen – ikke hvis det kører i et mindre vindue ved siden af noget andet)
     if (W > sw * 0.85 && H > sh * 0.8) { W = Math.max(W, sw); H = Math.max(H, sh); }
+    const r = maaler.getBoundingClientRect();
+    if (r.height > H && r.height <= sh + 2) H = Math.round(r.height);
+    if (r.width > W && r.width <= sw + 2) W = Math.round(r.width);
   }
   const rod = document.body.style;
   rod.setProperty('--synlig-b', W + 'px');
@@ -191,7 +206,11 @@ function opdaterSkaerme(b) {
   $('slut').classList.toggle('skjult', f !== 'slut');
   const iKamp = f === 'udgang' || f === 'kamp' || f === 'rundeSlut' || (f === 'opgrader' && !mig);
   $('hud').classList.toggle('skjult', !iKamp);
-  $('styring').classList.toggle('skjult', !(mig && (f === 'kamp' || f === 'udgang')));
+  const styrer = !!(mig && (f === 'kamp' || f === 'udgang'));
+  // skjules styringen, mens man holder joysticket (runden slutter), kommer der aldrig et "slip" –
+  // så ville ridderen blive ved med at gå af sig selv i næste runde
+  if (!styrer) nulstilJoy();
+  $('styring').classList.toggle('skjult', !styrer);
   $('givOp').classList.toggle('skjult', !(mig && f === 'kamp'));
 
   // lobby
@@ -373,8 +392,7 @@ const JOY_R = 60;
 zone.addEventListener('pointerdown', (e) => {
   e.preventDefault();
   lyd.laasOp();
-  if (joy.id !== null) return;
-  joy.id = e.pointerId;
+  joy.id = e.pointerId;   // en ny finger på joysticket tager altid over
   zone.setPointerCapture(e.pointerId);
   const r = zone.getBoundingClientRect();
   joy.cx = e.clientX; joy.cy = e.clientY;
@@ -390,13 +408,21 @@ zone.addEventListener('pointermove', (e) => {
   joy.x = dx / JOY_R; joy.y = dy / JOY_R;
   knop.style.transform = `translate(${dx}px, ${dy}px)`;
 });
-function slipJoy(e) {
-  if (e.pointerId !== joy.id) return;
+function nulstilJoy() {
   joy.id = null; joy.x = 0; joy.y = 0;
   knop.style.transform = '';
+  bund.style.left = ''; bund.style.top = '';   // joysticket tilbage på sin plads
+}
+function slipJoy(e) {
+  if (e.pointerId === joy.id) nulstilJoy();
 }
 zone.addEventListener('pointerup', slipJoy);
 zone.addEventListener('pointercancel', slipJoy);
+zone.addEventListener('lostpointercapture', slipJoy);
+// ekstra sikkerhed på iPad: ingen fingre på skærmen = joysticket står stille
+document.addEventListener('touchend', (e) => { if (e.touches.length === 0) nulstilJoy(); });
+document.addEventListener('touchcancel', (e) => { if (e.touches.length === 0) nulstilJoy(); });
+document.addEventListener('visibilitychange', () => { nulstilJoy(); taster.clear(); });
 
 const taster = new Set();
 window.addEventListener('keydown', (e) => {

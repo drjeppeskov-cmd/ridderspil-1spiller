@@ -201,6 +201,7 @@ body.lav #bSlaa { width: 110px; height: 110px; }
 /* ---------- 1 eller 2 spillere ---------- */
 .knaprad { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
 .lille-tekst { font-size: 16px; opacity: 0.9; }
+.udgave { font-size: 12px; opacity: 0.6; margin: 0; }
 button.skift { cursor: pointer; }
 
 /* ---------- skift mellem 2D og 3D ---------- */

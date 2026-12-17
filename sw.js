@@ -1,46 +1,60 @@
 // Gemmer spillet på iPad'en, så det virker uden internet. Lavet af bygg-1spiller.mjs.
-const VERSION = 'ridderspil-23c784110e47';
+const VERSION = 'ridderspil-e5318d6bd7b2';
 const FILER = [
   "./",
+  "spil2d.js",
+  "tegning2d.js",
+  "lyd.js",
+  "musik.js",
+  "lokalt-spil.js",
+  "style.css",
+  "game/sim.js",
+  "game/robot.js",
+  "billeder/ridder-og-hest.jpg",
   "billeder/IMG_3575.JPG",
   "billeder/borgport-ark.jpg",
   "billeder/borgport-ark.json",
-  "billeder/doedslyd-gammel.wav",
-  "billeder/doedslyd-ny.wav",
-  "billeder/ikon-1spiller.png",
-  "billeder/ridder-ny-doed-fjer.png",
-  "billeder/ridder-ny-doed.json",
-  "billeder/ridder-ny-doed.png",
-  "billeder/ridder-ny-slag.json",
-  "billeder/ridder-ny-slag.png",
-  "billeder/ridder-ny.json",
-  "billeder/ridder-ny.png",
-  "billeder/ridder-og-hest.jpg",
-  "billeder/ridderangreb-ark.json",
   "billeder/ridderangreb-ark.png",
-  "billeder/ridderdoed-ark.json",
+  "billeder/ridderangreb-ark.json",
   "billeder/ridderdoed-ark.png",
+  "billeder/ridderdoed-ark.json",
+  "billeder/ridder-ny.png",
+  "billeder/ridder-ny.json",
+  "billeder/ridder-ny-slag.png",
+  "billeder/ridder-ny-slag.json",
+  "billeder/ridder-ny-doed.png",
+  "billeder/ridder-ny-doed.json",
   "billeder/riddermusik.mp3",
-  "game/robot.js",
-  "game/sim.js",
+  "billeder/doedslyd-ny.wav",
+  "billeder/doedslyd-gammel.wav",
+  "billeder/ikon-1spiller.png",
   "index.html",
-  "lokalt-spil.js",
-  "lyd.js",
-  "manifest.json",
-  "musik.js",
-  "spil2d.js",
-  "style.css",
-  "tegning2d.js"
+  "manifest.json"
 ];
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILER)).then(() => self.skipWaiting()));
+  // cache: 'reload' = forbi browserens egen mellemlagring, så det altid er de nye filer, der gemmes
+  e.waitUntil(caches.open(VERSION)
+    .then((c) => Promise.all(FILER.map((f) => fetch(new Request(f, { cache: 'reload' })).then((svar) => {
+      if (!svar.ok) throw new Error(f);
+      return c.put(f, svar);
+    }))))
+    .then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((navne) => Promise.all(navne.filter((n) => n !== VERSION).map((n) => caches.delete(n))))
     .then(() => self.clients.claim()));
 });
-// gemt først (virker uden internet); ellers fra nettet
+// Med internet: den nyeste udgave fra nettet (og den gemmes). Uden internet, eller hvis nettet er
+// for langsomt (3 sekunder): den gemte udgave.
 self.addEventListener('fetch', (e) => {
-  if (e.request.method !== 'GET') return;
-  e.respondWith(caches.open(VERSION).then((c) => c.match(e.request, { ignoreSearch: true }).then((svar) => svar || fetch(e.request))));
+  if (e.request.method !== 'GET' || new URL(e.request.url).origin !== self.location.origin) return;
+  e.respondWith(caches.open(VERSION).then((c) => {
+    const gemt = () => c.match(e.request, { ignoreSearch: true });
+    const net = fetch(e.request, { cache: 'no-cache' }).then((svar) => {
+      if (svar.ok && !svar.redirected) c.put(e.request, svar.clone());
+      return svar;
+    });
+    const forLangsomt = new Promise((ok) => setTimeout(ok, 3000)).then(gemt);
+    return Promise.race([net.catch(gemt), forLangsomt.then((s) => s || net)]).then((s) => s || net);
+  }));
 });
