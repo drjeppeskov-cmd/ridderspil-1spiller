@@ -21,6 +21,15 @@ if (UDEN_PC) {
     document.getElementById('deltagBoks').appendChild(p);
   }
 }
+// Fra hjemmeskærmen: iPad'ens egne mål med småt på startskærmen, så en stribe i bunden kan findes
+function visMaal() {
+  const el = document.querySelector('.udgave');
+  if (!el || !FRA_HJEMMESKAERM) return;
+  const vv = window.visualViewport, r = maaler.getBoundingClientRect(), cs = getComputedStyle(maaler);
+  el.textContent = `udgave ${document.documentElement.dataset.udgave} · skærm ${screen.width}×${screen.height}` +
+    ` · vindue ${innerWidth}×${innerHeight} · vv ${vv ? Math.round(vv.height) + '+' + Math.round(vv.offsetTop) : '-'}` +
+    ` · lvh ${Math.round(r.top)}/${Math.round(r.height)} · kant ${cs.paddingTop}/${cs.paddingBottom} · spil ${W}×${H}`;
+}
 
 const $ = (id) => document.getElementById(id);
 
@@ -38,11 +47,13 @@ let W = 0, H = 0, DPR = 1;
 // Spillet fylder den del af siden, man faktisk kan se. Er Safari zoomet ind (fx side-zoom på iPad),
 // er det kun et hjørne af siden – så lægges hele spillet (lærred, knapper og joystick) ind i det hjørne.
 const FRA_HJEMMESKAERM = navigator.standalone === true ||
-  window.matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches;
+  window.matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches ||
+  new URLSearchParams(location.search).has('hjemmeskaerm');   // (til at prøve det af på PC'en)
 if (FRA_HJEMMESKAERM) document.documentElement.classList.add('hjemmeskaerm');
 // usynlig kasse på hele skærmen (100lvh), som bruges til at måle skærmen fra hjemmeskærmen
 const maaler = document.createElement('div');
-maaler.style.cssText = 'position:fixed;left:0;top:0;width:100vw;height:100vh;height:100lvh;visibility:hidden;pointer-events:none';
+maaler.style.cssText = 'position:fixed;left:0;top:0;width:100vw;height:100vh;height:100lvh;visibility:hidden;pointer-events:none;' +
+  'padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom);box-sizing:border-box';
 document.documentElement.appendChild(maaler);
 function tilpasStoerrelse() {
   DPR = Math.min(window.devicePixelRatio || 1, 2);
@@ -69,6 +80,7 @@ function tilpasStoerrelse() {
   document.body.classList.toggle('lav', H <= 500);
   laerred.width = Math.round(W * DPR);
   laerred.height = Math.round(H * DPR);
+  visMaal();
 }
 window.addEventListener('resize', tilpasStoerrelse);
 tilpasStoerrelse();
@@ -580,6 +592,24 @@ function tegn() {
     for (const slot of raekke) tegnEn(senest.spillere[slot], visning[slot], alder);
     tegnGnister(dt);
   }
+  if (underkant) tegnUnderkant();
+}
+
+// Fra hjemmeskærmen kan iPad'en vise et stykke skærm under siden (der kom en stribe i bunden).
+// Derfor ligger der en græskant under spillet: det nederste græs i billedet, spejlet nedad,
+// så græsset ser ud til at fortsætte. Er der ingen stribe, er kanten bare uden for skærmen.
+const UNDERKANT = 120;
+const underkant = FRA_HJEMMESKAERM ? document.createElement('canvas') : null;
+if (underkant) {
+  underkant.id = 'underkant';
+  document.body.appendChild(underkant);
+}
+function tegnUnderkant() {
+  const bw = laerred.width, bh = Math.round(UNDERKANT * DPR);
+  if (underkant.width !== bw || underkant.height !== bh) { underkant.width = bw; underkant.height = bh; }
+  const g = underkant.getContext('2d');
+  g.setTransform(1, 0, 0, -1, 0, bh);   // spejlet: det nederste af billedet øverst i kanten
+  g.drawImage(laerred, 0, laerred.height - bh, bw, bh, 0, 0, bw, bh);
 }
 
 function tilSkaerm(x, y) {

@@ -206,6 +206,9 @@ button.skift { cursor: pointer; }
 
 /* ---------- skift mellem 2D og 3D ---------- */
 #laerred { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+/* græskanten lige under spillet (kun fra hjemmeskærmen) – body må ikke skære den af */
+#underkant { position: fixed; left: 0; top: 100%; width: 100%; height: 120px; display: block; pointer-events: none; }
+html.hjemmeskaerm body { overflow: visible; }
 .skift {
   color: #fff; font-size: 18px; font-weight: 700; padding: 8px 16px; border-radius: 12px;
   background: #0005; text-decoration: none; margin-top: 8px;
