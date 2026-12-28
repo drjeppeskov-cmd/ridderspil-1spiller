@@ -15,9 +15,29 @@ const FOD = { x: 1105, y: 795 };
 export const RIDDER_HOEJDE = 740;
 
 const DELE = {
-  overkrop: { x: 945, y: 50, w: 460, h: 515, led: { x: 1108, y: 548 } },
-  benBag:   { x: 985, y: 540, w: 122, h: 262, led: { x: 1055, y: 556 } },
-  benFor:   { x: 1100, y: 540, w: 105, h: 262, led: { x: 1135, y: 556 } },
+  overkrop: { x: 945, y: 50, w: 460, h: 550, led: { x: 1108, y: 548 } },
+};
+// Benene klippes ud i lår, underben og fod med led i hofte, knæ og ankel, så ridderen kan bøje knæene.
+// Klippet følger stregen rundt om hver del – så følger hele foden med sit eget ben.
+// forrest = benet til venstre på tegningen, bagest = benet til højre. saal = punkter under foden.
+// baekken = det øverste af bukserne, der bliver siddende på overkroppen, når benene svinger.
+const BEN = {
+  bund: 791, talje: 557,
+  baekken: [[1084, 553], [1168, 553], [1164, 572], [1154, 588], [1140, 594], [1118, 590], [1100, 584], [1089, 572]],
+  forrest: {
+    hofte: { x: 1106, y: 566 }, knae: { x: 1036, y: 633 }, ankel: { x: 1058, y: 752 }, tyk: 17,
+    saal: [[998, 787], [1030, 791], [1084, 780]],
+    laar: [[1084, 553], [1106, 550], [1122, 562], [1122, 584], [1104, 592], [1088, 606], [1064, 636], [1060, 650], [1056, 662], [1012, 664], [1005, 640], [1010, 618], [1025, 604], [1045, 598], [1070, 578], [1082, 562]],
+    skinne: [[1024, 609], [1038, 604], [1056, 602], [1061, 608], [1062, 660], [1064, 690], [1076, 730], [1080, 752], [1038, 754], [1032, 730], [1018, 690], [1018, 664], [1008, 655], [1008, 630]],
+    fod: [[1036, 750], [1060, 749], [1080, 746], [1086, 765], [1089, 777], [1084, 784], [1050, 795], [1000, 795], [992, 786], [1000, 768], [1016, 754]],
+  },
+  bagest: {
+    hofte: { x: 1146, y: 566 }, knae: { x: 1134, y: 643 }, ankel: { x: 1162, y: 748 }, tyk: 20,
+    saal: [[1094, 787], [1130, 790], [1194, 775]],
+    laar: [[1120, 550], [1172, 548], [1171, 590], [1164, 625], [1162, 660], [1150, 673], [1112, 671], [1105, 650], [1112, 630], [1120, 612], [1124, 592], [1118, 586]],
+    skinne: [[1114, 628], [1128, 616], [1145, 614], [1156, 624], [1161, 645], [1160, 680], [1168, 700], [1182, 725], [1189, 747], [1139, 750], [1125, 725], [1113, 700], [1110, 670], [1106, 650]],
+    fod: [[1137, 747], [1160, 744], [1188, 744], [1192, 760], [1199, 775], [1190, 781], [1140, 794], [1098, 792], [1090, 785], [1097, 768], [1110, 755]],
+  },
 };
 // Sværdet med hænderne klippes ud for sig, så det kan svinges over hovedet
 const SVAERD_OMRAADE = [[1262, 90], [1405, 90], [1405, 490], [1196, 490], [1196, 372], [1186, 372], [1186, 318], [1262, 248]];
@@ -26,11 +46,17 @@ const SVAERD = { greb: { x: 1268, y: 392 }, spids: { x: 1372, y: 122 } };
 
 const HEST = { x: 38, y: 22, w: 810, h: 730, fod: 748, sadel: { x: 520, y: 262 } };
 // Hestens ben klippes fri, så de kan svinge, når den løber (to forben og to bagben sammen).
+// bredere: forneden (fra y = fra) er benet bredere, så hele hoven kommer med.
 // snit: hvor benet skæres fra kroppen; led: hvor benet drejer (lidt over snittet, inde under kroppen).
 const HESTE_BEN = {
-  foran: { x0: 268, x1: 412, snit: 492, led: { x: 342, y: 470 } },
-  bagved: { x0: 636, x1: 775, snit: 545, led: { x: 705, y: 520 } },
+  foran: { x0: 268, x1: 412, snit: 492, led: { x: 342, y: 470 }, bredere: { x1: 422, fra: 600 } },
+  bagved: { x0: 636, x1: 775, snit: 545, led: { x: 705, y: 520 }, bredere: { x1: 783, fra: 626 } },
 };
+// Hestens hvide sokker ligner papir og blev klippet væk, så hoven hang løst. De steder beholdes.
+const HVIDE_SOKKER = [
+  [[719, 683], [742, 690], [741, 698], [728, 712], [726, 725], [703, 725], [692, 718], [707, 699], [714, 688]],
+  [[758, 686], [772, 683], [769, 700], [758, 695]],
+];
 // Rytteren sidder så meget højere end en ridder, der står på jorden
 const RYTTER_LOEFT = -(HEST.fod - HEST.sadel.y) - (DELE.overkrop.led.y - FOD.y) + 10;
 export const HEST_HOEJDE = -RYTTER_LOEFT;
@@ -92,6 +118,13 @@ function fjernPapir(img) {
     }
   }
   g.putImageData(data, 0, 0);
+  for (const sok of HVIDE_SOKKER) {
+    g.save();
+    polygonSti(g, sok, 0, 0);
+    g.clip();
+    g.drawImage(img, 0, 0);
+    g.restore();
+  }
   return c;
 }
 
@@ -205,10 +238,9 @@ export async function lavFigurer() {
     const ark = f.hue === null ? angrebArk : farvOm(angrebArk, f.hue, helt(angrebArk));
     const doed = f.hue === null ? doedArk : farvOm(doedArk, f.hue, helt(doedArk));
     return {
-      overkrop: lav(DELE.overkrop, fjernPolygon(klip(kilde, DELE.overkrop), DELE.overkrop, SVAERD_OMRAADE)),
+      overkrop: lav(DELE.overkrop, kunBaekken(fjernPolygon(klip(kilde, DELE.overkrop), DELE.overkrop, SVAERD_OMRAADE), DELE.overkrop, BEN)),
       svaerd: lav(SVAERD_DEL, klipPolygon(kilde, SVAERD_DEL, SVAERD_OMRAADE)),
-      benBag: lav(DELE.benBag, klip(kilde, DELE.benBag)),
-      benFor: lav(DELE.benFor, klip(kilde, DELE.benFor)),
+      ben: lavBen(kilde, BEN),
       angreb: { normal: ark, ramt: roedTone(ark) },
       doed,
     };
@@ -224,17 +256,143 @@ export async function lavFigurer() {
   return { riddere, hest, baggrund, angrebInfo, doedInfo, ny, blod: { ark: blodArk, info: blodInfo }, skygge: lavSkygge(skarp) };
 }
 
+// ---------- benene: hofte, knæ og ankel ----------
+// Overkroppen uden ben: under taljen bliver kun bækkenet tilbage
+function kunBaekken(lae, d, m) {
+  const hel = lavLaerred(lae.width, lae.height);
+  hel.getContext('2d').drawImage(lae, 0, 0);
+  const g = lae.getContext('2d');
+  g.clearRect(0, m.talje - d.y, lae.width, lae.height);
+  g.save();
+  polygonSti(g, m.baekken, d.x, d.y);
+  g.clip();
+  g.drawImage(hel, 0, 0);
+  g.restore();
+  return lae;
+}
+function lavBen(kilde, m) {
+  const ud = {};
+  for (const navn of ['forrest', 'bagest']) {
+    ud[navn] = {};
+    for (const del of ['laar', 'skinne', 'fod']) {
+      const xs = m[navn][del].map((p) => p[0]), ys = m[navn][del].map((p) => p[1]);
+      const x = Math.min(...xs), y = Math.min(...ys);
+      const normal = klipPolygon(kilde, { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y }, m[navn][del]);
+      ud[navn][del] = { x, y, normal, ramt: roedTone(normal) };
+    }
+  }
+  return ud;
+}
+
+// Vinkler: 0 = lige ned, + = fremad (mod venstre på tegningen). Foden: + = tåen op, - = tåen ned.
+// Ét gangskridt (to trin) går fra 0 til 1. Ved 0 sættes hælen i jorden foran, derefter går benet bagud
+// under kroppen, og til sidst bøjes knæet, mens benet svinges frem igen.
+const grader = (liste) => liste.map(([t, v]) => [t, v * Math.PI / 180]);
+const GANG = {
+  laar: grader([[0, 25], [0.12, 17], [0.3, 1], [0.5, -17], [0.62, -8], [0.75, 17], [0.88, 28]]),
+  knae: grader([[0, 5], [0.12, 14], [0.3, 6], [0.5, 16], [0.62, 44], [0.75, 56], [0.88, 24]]),
+  fod: grader([[0, 14], [0.12, 0], [0.3, 0], [0.5, -20], [0.62, -40], [0.75, -18], [0.88, 8]]),
+};
+const LOEB = {
+  laar: grader([[0, 34], [0.12, 18], [0.24, -4], [0.36, -25], [0.5, -14], [0.65, 20], [0.8, 50], [0.92, 45]]),
+  knae: grader([[0, 16], [0.12, 34], [0.24, 24], [0.36, 14], [0.5, 66], [0.65, 98], [0.8, 74], [0.92, 30]]),
+  fod: grader([[0, 8], [0.12, 0], [0.24, -4], [0.36, -34], [0.5, -66], [0.65, -62], [0.8, -20], [0.92, 6]]),
+};
+// oppe i et hop: det ene knæ trukket op foran, det andet ben bagud
+const HOP = {
+  forrest: { laar: 1.05, skinne: -0.25, fod: -0.2 },
+  bagest: { laar: 0.1, skinne: -1.0, fod: -0.9 },
+};
+const RIDE = { laar: 1.2, skinne: 0.05, fod: 0.1 };      // til hest: knæet bøjet, foden nedad
+
+// blød kurve gennem punkterne, der går i ring
+function kurve(punkter, t) {
+  const n = punkter.length;
+  t -= Math.floor(t);
+  let i = n - 1;
+  while (i > 0 && punkter[i][0] > t) i--;
+  const p = (j) => punkter[((j % n) + n) % n][1];
+  const t0 = punkter[i][0], t1 = i + 1 < n ? punkter[i + 1][0] : 1;
+  const u = (t - t0) / (t1 - t0), a = p(i - 1), b = p(i), c = p(i + 1), d = p(i + 2);
+  return b + 0.5 * u * (c - a + u * (2 * a - 5 * b + 4 * c - d + u * (3 * (b - c) + d - a)));
+}
+const bland = (a, b, t) => a + (b - a) * t;
+function blandVinkler(a, b, t) {
+  return { laar: bland(a.laar, b.laar, t), skinne: bland(a.skinne, b.skinne, t), fod: bland(a.fod, b.fod, t) };
+}
+function skridt(fase, loeb) {
+  const v = (del) => bland(kurve(GANG[del], fase), kurve(LOEB[del], fase), loeb);
+  const laar = v('laar');
+  return { laar, skinne: laar - v('knae'), fod: v('fod') };
+}
+const haeldning = (a, b) => Math.atan2(a.x - b.x, b.y - a.y);
+function drejet(om, fra, p, v) {
+  const x = p.x - fra.x, y = p.y - fra.y, c = Math.cos(v), s = Math.sin(v);
+  return { x: om.x + x * c - y * s, y: om.y + x * s + y * c };
+}
+// hvor leddene er, når benet står i de vinkler
+function benLed(b, v) {
+  const dLaar = v.laar - haeldning(b.hofte, b.knae), dSkinne = v.skinne - haeldning(b.knae, b.ankel);
+  const knae = drejet(b.hofte, b.hofte, b.knae, dLaar);
+  const ankel = drejet(knae, b.knae, b.ankel, dSkinne);
+  const lavest = Math.max(...b.saal.map(([x, y]) => drejet(ankel, b.ankel, { x, y }, v.fod).y));
+  return { dLaar, dSkinne, dFod: v.fod, knae, ankel, lavest };
+}
+// Hvor langt kroppen skal ned i hvert øjeblik af skridtet, så foden rører jorden (aldrig ned under den).
+// Regnes ud én gang og gøres blød, så hovedet gynger roligt.
+const TRIN = 48;
+function lavGynge(m, loeb) {
+  if (m.gynge) return m.gynge[loeb];
+  m.gynge = [0, 1].map((l) => {
+    const raa = Array.from({ length: TRIN }, (_, i) => m.bund - Math.max(
+      benLed(m.forrest, skridt(i / TRIN, l)).lavest, benLed(m.bagest, skridt(i / TRIN + 0.5, l)).lavest));
+    const nabo = (liste, f) => liste.map((_, i) => f([-3, -2, -1, 0, 1, 2, 3].map((d) => liste[(i + d + TRIN) % TRIN])));
+    return nabo(nabo(raa, (x) => Math.min(...x)), (x) => x.reduce((a, b) => a + b) / x.length);
+  });
+  return m.gynge[loeb];
+}
+function gynge(m, fase, loeb) {
+  const t = (fase - Math.floor(fase)) * TRIN, i = Math.floor(t) % TRIN, u = t - Math.floor(t);
+  const slaaOp = (l) => bland(l[i], l[(i + 1) % TRIN], u);
+  return bland(slaaOp(lavGynge(m, 0)), slaaOp(lavGynge(m, 1)), loeb);
+}
+// Ridderens stilling lige nu: vinkler for begge ben, hvor meget kroppen er nede, og hvor meget den læner sig.
+// v (fra spil2d.js): gangFase = hvor i skridtet, gaarMaengde 0-1, loeb 0 = går, 1 = løber, luft 0-1 = i et hop
+export function stilling(m, v) {
+  const fase = v.gangFase || 0, gaa = v.gaarMaengde || 0, loeb = v.loeb || 0, luft = v.luft || 0;
+  const ben = {};
+  for (const [navn, forskudt] of [['forrest', 0], ['bagest', 0.5]]) {
+    const b = m[navn];
+    const staar = { laar: haeldning(b.hofte, b.knae), skinne: haeldning(b.knae, b.ankel), fod: 0 };
+    ben[navn] = benLed(b, blandVinkler(blandVinkler(staar, skridt(fase + forskudt, loeb), gaa), HOP[navn], luft));
+  }
+  const frem = (v.fart || 0) >= 0 ? 1 : 0;
+  return {
+    ben,
+    ned: gynge(m, fase, loeb) * gaa * (1 - luft),
+    laen: (-(0.02 + 0.09 * loeb) * frem + Math.sin(fase * Math.PI * 4) * 0.012) * gaa * (1 - luft),
+  };
+}
+// ét ben i tegningens koordinater
+function tegnBen(ctx, billeder, b, led, ramt) {
+  const del = (d, fra, til, vinkel) => {
+    ctx.save();
+    ctx.translate(til.x, til.y);
+    ctx.rotate(vinkel);
+    ctx.drawImage(ramt ? d.ramt : d.normal, d.x - fra.x, d.y - fra.y);
+    ctx.restore();
+  };
+  del(billeder.laar, b.hofte, b.hofte, led.dLaar);
+  // lidt stof bag anklen, så der ikke kommer et hul, når foden vipper
+  ctx.fillStyle = ramt ? '#a4443a' : '#55555a';
+  ctx.beginPath(); ctx.arc(led.ankel.x, led.ankel.y, b.tyk, 0, Math.PI * 2); ctx.fill();
+  del(billeder.skinne, b.knae, led.knae, led.dSkinne);
+  del(billeder.fod, b.ankel, led.ankel, led.dFod);
+}
+
 // ---------- tegn én ridder ----------
 // ctx står i tegningens pixels med origo ved ridderens fødder, og fremad er -x (som på tegningen).
 // spil2d.js spejler, så ridderen kigger mod modstanderen.
-
-function tegnDel(ctx, del, ramt, vinkel) {
-  ctx.save();
-  ctx.translate(del.led.x - FOD.x, del.led.y - FOD.y);
-  ctx.rotate(vinkel);
-  ctx.drawImage(ramt ? del.ramt : del.normal, del.x - del.led.x, del.y - del.led.y);
-  ctx.restore();
-}
 
 // Hesten i tre dele: kroppen (uden ben), forbenene og bagbenene
 function lavHest(hel) {
@@ -244,11 +402,15 @@ function lavHest(hel) {
   const ben = {};
   for (const [navn, b] of Object.entries(HESTE_BEN)) {
     const x = b.x0 - HEST.x, top = b.led.y - 25 - HEST.y;   // benet går lidt op under kroppen
-    const w = b.x1 - b.x0, h = HEST.y + HEST.h - (b.led.y - 25);
+    const w = (b.bredere ? b.bredere.x1 : b.x1) - b.x0, h = HEST.y + HEST.h - (b.led.y - 25);
     const c = lavLaerred(w, h);
     c.getContext('2d').drawImage(hel, x, top, w, h, 0, 0, w, h);
     ben[navn] = { billede: c, x: b.x0, y: b.led.y - 25, led: b.led };
-    kg.clearRect(x, b.snit - HEST.y, w, HEST.y + HEST.h - b.snit);
+    kg.clearRect(x, b.snit - HEST.y, b.x1 - b.x0, HEST.y + HEST.h - b.snit);
+    if (b.bredere) {
+      c.getContext('2d').clearRect(b.x1 - b.x0, 0, w, b.bredere.fra - top - HEST.y);
+      kg.clearRect(b.x1 - HEST.x, b.bredere.fra - HEST.y, b.bredere.x1 - b.x1, HEST.h);
+    }
   }
   return { hel, krop, ben };
 }
@@ -317,9 +479,6 @@ export function tegnRidder(ctx, figurer, s, v, farve) {
     ctx.translate(0, midt - Math.sin(a * Math.PI) * 0.15 * RIDDER_HOEJDE);
   }
 
-  const svaj = Math.sin(tid * 9) * gaa;
-  const op = -Math.abs(Math.sin(tid * 9)) * 14 * gaa;
-
   if (har('hest')) {
     // hesten kigger også mod venstre på tegningen, ligesom ridderen.
     // Den galopperer: gynger op og ned og vipper frem og tilbage, og rytteren følger med.
@@ -334,8 +493,12 @@ export function tegnRidder(ctx, figurer, s, v, farve) {
     tegnHest(ctx, figurer.hest, tid, gaa, iLuften);
     // rytteren sidder i sadlen med benet fremad
     ctx.translate(0, RYTTER_LOEFT);
-    tegnDel(ctx, dele.benFor, ramt, 1.15);
-    tegnRustningBen(ctx, har('rustning'), 1.15);
+    const led = benLed(BEN.bagest, RIDE);
+    ctx.save();
+    ctx.translate(-FOD.x, -FOD.y);
+    tegnBen(ctx, dele.ben.bagest, BEN.bagest, led, ramt);
+    tegnRustningBen(ctx, har('rustning'), led);
+    ctx.restore();
     tegnOverkrop(ctx, dele, ramt, s.slagT, har, farve);
     ctx.restore();
   } else if (s.slagT >= 0 && figurer.angrebInfo) {
@@ -352,14 +515,15 @@ export function tegnRidder(ctx, figurer, s, v, farve) {
     if (har('skjold')) tegnSkjold(ctx, farve);
     ctx.restore();
   } else {
-    const benVinkel = iLuften ? 0.55 : svaj * 0.45;
-    tegnDel(ctx, dele.benBag, ramt, iLuften ? 0.5 : -benVinkel);
-    tegnDel(ctx, dele.benFor, ramt, iLuften ? -0.6 : benVinkel);
-    tegnRustningBen(ctx, har('rustning'), iLuften ? -0.6 : benVinkel);
+    const st = stilling(BEN, v);
+    ctx.translate(0, st.ned);
     ctx.save();
-    ctx.translate(0, op);
-    tegnOverkrop(ctx, dele, ramt, s.slagT, har, farve);
+    ctx.translate(-FOD.x, -FOD.y);
+    tegnBen(ctx, dele.ben.forrest, BEN.forrest, st.ben.forrest, ramt);
+    tegnBen(ctx, dele.ben.bagest, BEN.bagest, st.ben.bagest, ramt);
+    tegnRustningBen(ctx, har('rustning'), st.ben.bagest);
     ctx.restore();
+    tegnOverkrop(ctx, dele, ramt, s.slagT, har, farve, st.laen);
   }
   ctx.restore();
 }
@@ -368,10 +532,26 @@ export function tegnRidder(ctx, figurer, s, v, farve) {
 // billeder/ridder-ny.png er IMG_3578 spejlet (så han kigger mod venstre ligesom den gamle) og beskåret.
 // Alle mål herunder er pixels i det billede. Han er rød; på det blå hold farves fjeren og trøjen blå.
 const NY = {
-  benBag: [[150, 412], [228, 412], [232, 605], [140, 605], [150, 470]],     // det bagerste ben (til højre)
-  benFor: [[95, 412], [168, 412], [162, 470], [150, 520], [150, 605], [40, 605], [75, 520]],
-  ledBag: { x: 190, y: 428 }, ledFor: { x: 140, y: 428 },
-  hofte: 432,                                         // overkroppen er alt over denne linje
+  hofte: 432,                                         // her læner overkroppen sig
+  overkropBund: 452,                                  // overkroppen (med bækkenet) er alt over denne linje
+  ben: {
+    bund: 595, talje: 415,
+    baekken: [[140, 410], [220, 410], [217, 426], [208, 441], [195, 447], [178, 444], [160, 440], [147, 428]],
+    forrest: {
+      hofte: { x: 158, y: 424 }, knae: { x: 115, y: 471 }, ankel: { x: 131, y: 563 }, tyk: 13,
+      saal: [[81, 592], [108, 595], [152, 586]],
+      laar: [[141, 410], [160, 408], [178, 412], [178, 438], [172, 445], [150, 458], [136, 470], [133, 492], [96, 493], [91, 478], [95, 460], [104, 449], [118, 444], [128, 430], [134, 418]],
+      skinne: [[100, 454], [112, 446], [126, 445], [133, 450], [133, 500], [136, 525], [143, 550], [148, 565], [116, 567], [112, 545], [103, 510], [101, 490], [92, 480]],
+      fod: [[116, 563], [132, 561], [147, 560], [150, 575], [156, 584], [150, 590], [110, 598], [80, 597], [78, 588], [90, 575], [102, 565]],
+    },
+    bagest: {
+      hofte: { x: 199, y: 424 }, knae: { x: 190, y: 478 }, ankel: { x: 214, y: 561 }, tyk: 16,
+      saal: [[160, 592], [195, 594], [241, 582]],
+      laar: [[178, 409], [223, 409], [222, 440], [216, 465], [214, 500], [176, 502], [169, 485], [173, 468], [180, 455], [180, 445], [177, 440]],
+      skinne: [[176, 464], [185, 455], [200, 453], [210, 462], [213, 480], [214, 500], [220, 525], [230, 545], [236, 561], [196, 563], [185, 545], [175, 515], [173, 498], [169, 485]],
+      fod: [[190, 561], [214, 557], [235, 556], [240, 570], [244, 582], [236, 588], [195, 597], [160, 596], [157, 588], [165, 574], [178, 564]],
+    },
+  },
   fjer: { x: 205, y: 0, w: 115, h: 95 },
   troeje: { x: 55, y: 222, w: 170, h: 215 },
   skjold: { x: 100, y: 345, s: 0.52 },
@@ -415,8 +595,7 @@ function farvMedMaske(kilde, hue, maske) {
 }
 function lavNyRidder(billede, info, slagArk, slagInfo) {
   const W = billede.width, H = billede.height;
-  const klipFra = (kilde, punkter) => klipPolygon(kilde, { x: 0, y: 0, w: W, h: H }, punkter);
-  const overkropAf = (kilde) => { const c = lavLaerred(W, NY.hofte); c.getContext('2d').drawImage(kilde, 0, 0); return c; };
+  const overkropAf = (kilde) => { const d = { x: 0, y: 0, w: W, h: NY.overkropBund }; return kunBaekken(klip(kilde, d), d, NY.ben); };
   const helt = (a) => [{ x: 0, y: 0, w: a.width, h: a.height }];
   // udstyret i videoen og guldklingen på billedet regnes ud fra den røde ridder
   const slagUdstyr = lavAngrebUdstyr(slagArk, slagInfo, roedTroeje);
@@ -426,21 +605,12 @@ function lavNyRidder(billede, info, slagArk, slagInfo) {
     const lav = (c) => ({ normal: c, ramt: roedTone(c) });
     return {
       overkrop: lav(overkropAf(kilde)),
-      benBag: lav(klipFra(kilde, NY.benBag)),
-      benFor: lav(klipFra(kilde, NY.benFor)),
+      ben: lavBen(kilde, NY.ben),
       slag: i === 0 ? slagArk : farvRoedOm(slagArk, BLAA_HUE, helt(slagArk)),
     };
   });
   return { info, slagInfo, farver, k: RIDDER_HOEJDE / info.hoejde, guld: staaUdstyr.guld, slagGuld: slagUdstyr.guld,
     krop: slagUdstyr.krop.map((m) => ({ dx: m.dx * info.hoejde / RIDDER_HOEJDE, dy: m.dy * info.hoejde / RIDDER_HOEJDE })) };
-}
-// et ben, der drejer om hoften (koordinater i billedet)
-function tegnNyDel(ctx, billede, led, vinkel) {
-  ctx.save();
-  ctx.translate(led.x, led.y);
-  ctx.rotate(vinkel);
-  ctx.drawImage(billede, -led.x, -led.y);
-  ctx.restore();
 }
 // I slaget lægger han sig forover, så den forreste skulderplade ville hænge i luften – den udelades der
 const NY_RUSTNING_SLAG = { ...NY.rustning, skulder: NY.rustning.skulder.slice(1) };
@@ -470,9 +640,6 @@ function tegnNyRidder(ctx, figurer, s, v, farve) {
     ctx.rotate(-v.undvigRetning * a * Math.PI * 2);
     ctx.translate(0, midt - Math.sin(a * Math.PI) * 0.15 * RIDDER_HOEJDE);
   }
-  const svaj = Math.sin(tid * 9) * gaa;
-  const op = -Math.abs(Math.sin(tid * 9)) * 14 * gaa;
-
   // i billedets koordinater med fødderne i origo
   const iBilledet = () => { ctx.scale(ny.k, ny.k); ctx.translate(-fod.x, -fod.y); };
   const overkrop = (vinkel) => {
@@ -497,7 +664,7 @@ function tegnNyRidder(ctx, figurer, s, v, farve) {
     // rytteren: hans hofte i sadlen
     ctx.translate(0, -(HEST.fod - HEST.sadel.y) + hoften - 10);
     iBilledet();
-    tegnNyDel(ctx, hent(f.benFor), NY.ledFor, 1.15);
+    tegnBen(ctx, f.ben.bagest, NY.ben.bagest, benLed(NY.ben.bagest, RIDE), ramt);
     overkrop(slagKrop(s.slagT) * 1.4);
     ctx.restore();
   } else if (s.slagT >= 0) {
@@ -514,12 +681,12 @@ function tegnNyRidder(ctx, figurer, s, v, farve) {
     tegnNyUdstyr(ctx, har, farve, true);
     ctx.restore();
   } else {
-    const benVinkel = iLuften ? 0.55 : svaj * 0.4;
+    const st = stilling(NY.ben, v);
     iBilledet();
-    tegnNyDel(ctx, hent(f.benBag), NY.ledBag, iLuften ? 0.5 : -benVinkel);
-    tegnNyDel(ctx, hent(f.benFor), NY.ledFor, iLuften ? -0.6 : benVinkel);
-    ctx.translate(0, op / ny.k);
-    overkrop(0);
+    ctx.translate(0, st.ned);
+    tegnBen(ctx, f.ben.forrest, NY.ben.forrest, st.ben.forrest, ramt);
+    tegnBen(ctx, f.ben.bagest, NY.ben.bagest, st.ben.bagest, ramt);
+    overkrop(st.laen);
   }
   ctx.restore();
 }
@@ -645,11 +812,11 @@ function tegnArkBillede(ctx, ark, info, i, ramt = false) {
   ctx.restore();
 }
 
-function tegnOverkrop(ctx, dele, ramt, slagT, har, farve) {
+function tegnOverkrop(ctx, dele, ramt, slagT, har, farve, laen = 0) {
   const o = dele.overkrop;
   ctx.save();
   ctx.translate(o.led.x - FOD.x, o.led.y - FOD.y);
-  ctx.rotate(slagKrop(slagT));
+  ctx.rotate(slagKrop(slagT) + laen);
   ctx.translate(-o.led.x, -o.led.y); // herfra: tegningens egne koordinater
   // sværdet med hænderne drejer om grebet. Det tegnes BAG ridderen, så det går bag om hovedet,
   // når han hugger, og kommer frem foran ham.
@@ -767,17 +934,16 @@ function tegnRustning(ctx, farve, R = RUSTNING_GAMMEL) {
 }
 
 // skinner på benene
-function tegnRustningBen(ctx, har, vinkel) {
+function tegnRustningBen(ctx, har, led) {      // skinnebenspladen, i tegningens koordinater
   if (!har) return;
   ctx.save();
   ctx.lineWidth = 4; ctx.strokeStyle = '#222';
-  const led = DELE.benFor.led;
-  ctx.translate(led.x - FOD.x, led.y - FOD.y);
-  ctx.rotate(vinkel);
+  ctx.translate(led.knae.x, led.knae.y);
+  ctx.rotate(led.dSkinne);
   const g = ctx.createLinearGradient(-30, 0, 30, 0);
   g.addColorStop(0, '#eef1f4'); g.addColorStop(1, '#7c8690');
   ctx.fillStyle = g;
-  afrundetFirkant(ctx, -28, 120, 52, 95, 12);
+  afrundetFirkant(ctx, -26, 32, 54, 66, 12);
   ctx.fill(); ctx.stroke();
   ctx.restore();
 }

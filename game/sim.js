@@ -31,7 +31,8 @@ export const REGLER = {
   versusTid: 3,
   udgangTid: 2.5,           // ridderne går ud af borgen
   portTid2d: 1.0,           // 2D: først går porten op (vindebroen falder ned) …
-  udgangTid2d: 3.5,         // … så går ridderne ud (i alt 3,5 s)
+  udgangTid2d: 1.7,         // … så går ridderne lige ud af porten (i alt 1,7 s), og derfra styrer man selv
+  kampStart2d: 13.6,        // 2D: her er han lige kommet ud af porten (den står ved 15,6)
   baneKant2d: 18,           // 2D: man kan gå helt tilbage til lidt forbi porten (porten står ved 15,6)
   rundeSlutTid: 2.5,
   afstand: 0.9,             // ridderne kan gå rundt om hinanden, men ikke ind i hinanden
@@ -250,12 +251,14 @@ export function trin(spil, dt) {
       if (spil.faseTid >= REGLER.versusTid) nyRunde(spil);
       return;
     case 'udgang': {
-      // Ridderne går selv ud af borgporten hen til startstedet (i 2D går porten op først)
+      // 3D: ridderne går selv ud af borgporten hen til startstedet.
+      // 2D: porten går op, ridderne går lige ud af den, og så styrer man selv, om man vil frem eller tilbage.
       const { port, i_alt } = udgangTider(spil);
+      const slutX = spil.todi ? REGLER.kampStart2d : KAMP_X;
       const andel = Math.max(0, Math.min(1, (spil.faseTid - port) / (i_alt - port)));
       for (const s of spil.spillere) {
         const side = s.slot === 0 ? -1 : 1;
-        s.x = side * (START_X - andel * (START_X - KAMP_X));
+        s.x = side * (START_X - andel * (START_X - slutX));
         s.z = 0;
         s.yaw = side < 0 ? Math.PI / 2 : -Math.PI / 2;
         s.ganger = spil.faseTid >= port && andel < 1;

@@ -15,7 +15,14 @@ export function laasOp() {
 }
 
 // Lydfiler: hentes og pakkes ud én gang, så de er klar, når de skal bruges
-const FILER = ['billeder/doedslyd-ny.wav', 'billeder/doedslyd-gammel.wav'];
+// Lydene, når der kommer blod. I den første fil er der tre klask efter hinanden (med stilhed imellem),
+// så der spilles kun ét af dem ad gangen: [starter, varer] i sekunder.
+const BLOD = [
+  { url: 'billeder/blodlyd-1.mp3', klask: [[0, 0.6], [2.74, 0.65], [5.59, 0.58]] },
+  { url: 'billeder/blodlyd-2.mp3' },
+  { url: 'billeder/blodlyd-3.mp3' },
+];
+const FILER = ['billeder/doedslyd-ny.wav', 'billeder/doedslyd-gammel.wav', ...BLOD.map((b) => b.url)];
 const hentede = new Map();
 function hentFil(url) {
   if (!hentede.has(url)) {
@@ -25,7 +32,7 @@ function hentFil(url) {
   }
   return hentede.get(url);
 }
-export function spilFil(url, styrke = 1) {
+export function spilFil(url, styrke = 1, stykke = null) {
   if (!ctx || ctx.state !== 'running') return;
   hentFil(url).then((buf) => {
     if (!buf) return;
@@ -34,8 +41,15 @@ export function spilFil(url, styrke = 1) {
     const g = ctx.createGain();
     g.gain.value = styrke;
     src.connect(g).connect(ctx.destination);
-    src.start();
+    if (stykke) src.start(0, stykke[0], stykke[1]); else src.start();
   });
+}
+
+// Når der kommer blod: en tilfældig af de tre lyde (det må gerne være den samme to gange i træk)
+const tilfaeldig = (liste) => liste[Math.floor(Math.random() * liste.length)];
+export function spilBlod() {
+  const b = tilfaeldig(BLOD);
+  spilFil(b.url, 1, b.klask ? tilfaeldig(b.klask) : null);
 }
 
 // Musikken (musik.js) bruger samme lyd-motor

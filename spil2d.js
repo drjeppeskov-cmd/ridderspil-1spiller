@@ -196,8 +196,10 @@ function haendelse(h) {
     case 'ramt': {
       lyd.spil('ramt');
       const p = visning[h.slot];
-      if (h.blod) blod.push({ slot: h.slot, x: p.x, y: p.y, retning: p.retning, t: 0 });
-      else for (let i = 0; i < 16; i++) {   // har han mange liv, er det bare gnister
+      if (h.blod) {
+        blod.push({ slot: h.slot, x: p.x, y: p.y, retning: p.retning, t: 0 });
+        lyd.spilBlod();
+      } else for (let i = 0; i < 16; i++) {   // har han mange liv, er det bare gnister
         gnister.push({ x: p.x, y: 1.3 + p.y, vx: (Math.random() - 0.5) * 7, vy: Math.random() * 6, liv: 0.5 });
       }
       if (h.slot === mitSlot) rystelse = 0.35;
@@ -546,7 +548,19 @@ function moerkeVed(x) {
 }
 
 // ---------- tegning hvert billede ----------
-const visning = [0, 1].map(() => ({ x: 0, y: 0, init: false, vx: 0, gangTid: 0, gaarMaengde: 0, ko: 0, undvigRetning: 1, retning: 1 }));
+const visning = [0, 1].map(() => ({ x: 0, y: 0, init: false, vx: 0, gangTid: 0, gaarMaengde: 0, gangFase: 0, fart: 0, loeb: 0, luft: 0, ko: 0, undvigRetning: 1, retning: 1 }));
+// Skridtene passer til farten: så langt (i meter) kommer han på to trin, når han går, og når han løber
+const SKRIDT_GAA = 1.2, SKRIDT_LOEB = 2.65;
+function opdaterGang(v, s, dt) {
+  v.gaarMaengde += ((s.ganger ? 1 : 0) - v.gaarMaengde) * (1 - Math.exp(-10 * dt));
+  // + = frem mod modstanderen, - = baglæns (så går benene den anden vej, og han tager kortere skridt)
+  v.fart += ((s.ganger ? v.vx * v.retning : 0) - v.fart) * (1 - Math.exp(-12 * dt));
+  const f = Math.abs(v.fart), u = Math.max(0, Math.min(1, (f - 1.2) / 1.6));
+  v.loeb += (Math.min(v.fart < 0 ? 0.35 : 1, u * u * (3 - 2 * u)) - v.loeb) * (1 - Math.exp(-10 * dt));
+  const laengde = SKRIDT_GAA + (SKRIDT_LOEB - SKRIDT_GAA) * v.loeb;
+  v.gangFase += Math.max(-2.6, Math.min(2.6, v.fart / laengde)) * dt;
+  v.luft += ((s.y > 0.02 ? 1 : 0) - v.luft) * (1 - Math.exp(-14 * dt));
+}
 let kamX = BG.w / 2;       // midten af skærmen, i tegningens pixels
 let tid = performance.now();
 
@@ -568,7 +582,7 @@ function tegn() {
       v.vx = (v.x - px) / Math.max(dt, 1e-3);
       v.retning = s.yaw >= 0 ? 1 : -1;
       if (s.ganger) v.gangTid += dt;
-      v.gaarMaengde += ((s.ganger ? 1 : 0) - v.gaarMaengde) * (1 - Math.exp(-10 * dt));
+      opdaterGang(v, s, dt);
       if (s.undvigT >= 0 && Math.abs(v.vx) > 1) v.undvigRetning = Math.sign(v.vx) * v.retning;
       // død: videoen spiller, og så bliver han liggende, indtil næste runde starter
       const efterRunden = ['rundeSlut', 'opgrader', 'slut'].includes(senest.fase);
@@ -798,6 +812,11 @@ function styrKamera(dt) {
     // begge riddere skal kunne ses, med plads omkring dem
     const bredde = (Math.abs(visning[0].x - visning[1].x) + 7) * BG.pxPrMeter;
     maalZoom = Math.min(1, W / bredde / (H / SYNLIG_HOEJDE));
+  }
+  // Er ridderne så langt fra hinanden, at de ikke begge kan være på skærmen, kan man altid se sin egen
+  if (mitSlot >= 0 && f === 'kamp') {
+    const plads = Math.max(0, W / 2 / Z / BG.pxPrMeter - 2.5), egen = visning[mitSlot].x;
+    maalM = Math.max(egen - plads, Math.min(egen + plads, maalM));
   }
   zoomFaktor += (maalZoom - zoomFaktor) * (1 - Math.exp(-2.5 * dt));
   let maalX = BG.midt + maalM * BG.pxPrMeter;
