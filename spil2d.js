@@ -548,7 +548,7 @@ function moerkeVed(x) {
 }
 
 // ---------- tegning hvert billede ----------
-const visning = [0, 1].map(() => ({ x: 0, y: 0, init: false, vx: 0, gangTid: 0, gaarMaengde: 0, gangFase: 0, fart: 0, loeb: 0, luft: 0, ko: 0, undvigRetning: 1, retning: 1 }));
+const visning = [0, 1].map(() => ({ x: 0, y: 0, init: false, vx: 0, gangTid: 0, gaarMaengde: 0, gangFase: 0, fart: 0, loeb: 0, luft: 0, stille: 0, blink: 0, blinkT: 0, naesteBlink: 1 + Math.random() * 2, ko: 0, undvigRetning: 1, retning: 1 }));
 // Skridtene passer til farten: så langt (i meter) kommer han på to trin, når han går, og når han løber
 const SKRIDT_GAA = 1.2, SKRIDT_LOEB = 2.65;
 function opdaterGang(v, s, dt) {
@@ -560,6 +560,13 @@ function opdaterGang(v, s, dt) {
   const laengde = SKRIDT_GAA + (SKRIDT_LOEB - SKRIDT_GAA) * v.loeb;
   v.gangFase += Math.max(-2.6, Math.min(2.6, v.fart / laengde)) * dt;
   v.luft += ((s.y > 0.02 ? 1 : 0) - v.luft) * (1 - Math.exp(-14 * dt));
+  // står han helt stille, trækker han vejret (videoer)
+  const stille = !s.ganger && v.gaarMaengde < 0.04 && v.luft < 0.04 && s.slagT < 0 && s.undvigT < 0;
+  v.stille = stille ? v.stille + dt : 0;
+  // og han blinker, hver gang der er gået 2-3 sekunder: øjnene lukker, er lukkede et øjeblik og åbner igen
+  v.blinkT += dt;
+  if (v.blinkT >= v.naesteBlink) { v.blinkT = 0; v.naesteBlink = 2 + Math.random(); v.blinker = true; }
+  v.blink = v.blinker ? Math.max(0, Math.min(1, v.blinkT / 0.06, (0.2 - v.blinkT) / 0.06)) : 0;
 }
 let kamX = BG.w / 2;       // midten af skærmen, i tegningens pixels
 let tid = performance.now();

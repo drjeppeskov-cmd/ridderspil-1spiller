@@ -203,7 +203,7 @@ function fjernPolygon(lae, d, punkter) {
 
 // Indlæs tegningerne og lav alle dele (én gang)
 export async function lavFigurer() {
-  const [tegning, skarp, baggrundArk, baggrundInfo, angrebArk, angrebInfo, doedArk, doedInfo, nyBillede, nyInfo, nySlagArk, nySlagInfo, nyDoedArk, nyDoedInfo, nyDoedFjer, blodArk, blodInfo] = await Promise.all([
+  const [tegning, skarp, baggrundArk, baggrundInfo, angrebArk, angrebInfo, doedArk, doedInfo, nyBillede, nyInfo, nySlagArk, nySlagInfo, nyDoedArk, nyDoedInfo, nyDoedFjer, blodArk, blodInfo, aandeArk, aandeInfo, nyAandeArk, nyAandeInfo] = await Promise.all([
     hentBillede('billeder/ridder-og-hest.jpg'),
     // skarpe billede af borgene med træerne – bruges, når portens video er færdig
     hentBillede('billeder/IMG_3575.JPG'),
@@ -229,6 +229,11 @@ export async function lavFigurer() {
     // video af blodet ("Blod"): det sprøjter ud, falder og bliver liggende på jorden
     hentBillede('billeder/blod-ark.png'),
     fetch('billeder/blod-ark.json').then((r) => r.json()),
+    // to videoer af ridderne, der trækker vejret, når de står stille
+    hentBillede('billeder/ridder-aander.png'),
+    fetch('billeder/ridder-aander.json').then((r) => r.json()),
+    hentBillede('billeder/ridder-ny-aander.png'),
+    fetch('billeder/ridder-ny-aander.json').then((r) => r.json()),
   ]);
   const uden = fjernPapir(tegning);
   const riddere = FARVER.map((f) => {
@@ -253,7 +258,61 @@ export async function lavFigurer() {
   const ny = lavNyRidder(nyBillede, nyInfo, nySlagArk, nySlagInfo);
   // På blåt hold bliver fjeren på hjelmen blå. Blodet skal være rødt på begge hold.
   ny.doed = { ark: FARVER.map((f, i) => (i === 0 ? nyDoedArk : farvMedMaske(nyDoedArk, BLAA_HUE, nyDoedFjer))), info: nyDoedInfo };
-  return { riddere, hest, baggrund, angrebInfo, doedInfo, ny, blod: { ark: blodArk, info: blodInfo }, skygge: lavSkygge(skarp) };
+  // vejrtrækningen på begge hold: [rød, blå]
+  ny.aande = { info: nyAandeInfo, ark: FARVER.map((f, i) => (i === 0 ? nyAandeArk
+    : farvRoedOm(nyAandeArk, BLAA_HUE, iHvertBillede(nyAandeInfo, [NY.fjer, NY.troeje], nyInfo.fod, nyInfo.hoejde)))) };
+  const aande = { info: aandeInfo, ark: FARVER.map((f) => (f.hue === null ? aandeArk
+    : farvOm(aandeArk, f.hue, iHvertBillede(aandeInfo, FARVE_OMRAADER, FOD, RIDDER_HOEJDE)))) };
+  return { riddere, hest, aande, baggrund, angrebInfo, doedInfo, ny, blod: { ark: blodArk, info: blodInfo }, skygge: lavSkygge(skarp) };
+}
+
+// Områder på tegningen (fjer, trøje …) omregnet til hvert billede i et ark
+function iHvertBillede(info, omraader, fod, hoejde) {
+  const k = info.hoejde / hoejde, ud = [], LUFT = 8;
+  for (let i = 0; i < arkAntal(info); i++) {
+    const ox = (i % info.kolonner) * info.cw, oy = Math.floor(i / info.kolonner) * info.ch;
+    for (const o of omraader) {
+      const x0 = Math.max(0, Math.floor(info.fod.x + (o.x - fod.x) * k - LUFT)), y0 = Math.max(0, Math.floor(info.fod.y + (o.y - fod.y) * k - LUFT));
+      const x1 = Math.min(info.cw, Math.ceil(info.fod.x + (o.x + o.w - fod.x) * k + LUFT)), y1 = Math.min(info.ch, Math.ceil(info.fod.y + (o.y + o.h - fod.y) * k + LUFT));
+      ud.push({ x: ox + x0, y: oy + y0, w: x1 - x0, h: y1 - y0 });
+    }
+  }
+  return ud;
+}
+
+// ---------- vejrtrækning og blink ----------
+// Står ridderen helt stille, vises videoen, hvor han trækker vejret. v.stille = sekunder, han har stået stille
+// (videoen starter og slutter i samme stilling som tegningen). -1 = han står ikke stille.
+function aandeBillede(info, v) {
+  return v.stille > 0 ? Math.floor(v.stille * info.fps) % info.antal : -1;
+}
+// Øjnene på tegningen: et øjenlåg glider ned over dem. lukket: 0 = åbent, 1 = helt lukket
+const OEJNE = {
+  farve: ['#a58a73', '#f1cfb0'], streg: 4,
+  kanter: [
+    [[972, 171], [985, 169], [1000, 172], [1012, 180], [1014, 186], [1008, 190], [997, 191], [985, 188], [976, 180]],
+    [[1053, 183], [1062, 176], [1075, 171], [1090, 169], [1104, 170], [1102, 178], [1094, 185], [1082, 189], [1068, 189], [1058, 187]],
+  ],
+};
+function tegnBlink(ctx, oejne, lukket) {
+  if (!(lukket > 0)) return;
+  for (const kant of oejne.kanter) {
+    const xs = kant.map((p) => p[0]), ys = kant.map((p) => p[1]);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), h = Math.max(...ys) - y0;
+    ctx.save();
+    polygonSti(ctx, kant, 0, 0);
+    ctx.clip();
+    const g = ctx.createLinearGradient(0, y0, 0, y0 + h);
+    g.addColorStop(0, oejne.farve[0]); g.addColorStop(0.6, oejne.farve[1]);
+    ctx.fillStyle = g; ctx.strokeStyle = '#1a1512'; ctx.lineWidth = oejne.streg;
+    const y = y0 + h * lukket;
+    ctx.beginPath();
+    ctx.moveTo(x0 - 5, y0 - 5); ctx.lineTo(x1 + 5, y0 - 5); ctx.lineTo(x1 + 5, y - h * 0.15);
+    ctx.quadraticCurveTo((x0 + x1) / 2, y + h * 0.15, x0 - 5, y - h * 0.15);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    ctx.restore();
+  }
 }
 
 // ---------- benene: hofte, knæ og ankel ----------
@@ -499,7 +558,9 @@ export function tegnRidder(ctx, figurer, s, v, farve) {
     tegnBen(ctx, dele.ben.bagest, BEN.bagest, led, ramt);
     tegnRustningBen(ctx, har('rustning'), led);
     ctx.restore();
-    tegnOverkrop(ctx, dele, ramt, s.slagT, har, farve);
+    const nr = aandeBillede(figurer.aande.info, v);       // også på hesten trækker han vejret
+    if (nr >= 0) ctx.translate(0, figurer.aande.info.hoved[nr]);
+    tegnOverkrop(ctx, dele, ramt, s.slagT, har, farve, 0, v.blink);
     ctx.restore();
   } else if (s.slagT >= 0 && figurer.angrebInfo) {
     // Slaget: billederne fra video
@@ -514,6 +575,19 @@ export function tegnRidder(ctx, figurer, s, v, farve) {
     if (har('rustning')) tegnRustning(ctx, farve);
     if (har('skjold')) tegnSkjold(ctx, farve);
     ctx.restore();
+  } else if (v.stille > 0) {
+    // Han står stille og trækker vejret. Udstyret følger med kroppen.
+    const { info, ark } = figurer.aande, nr = aandeBillede(info, v);
+    const med = (dy, tegn) => { ctx.save(); ctx.translate(-FOD.x, -FOD.y + dy); tegn(); ctx.restore(); };
+    if (har('svaerd')) med(info.svaerd[nr], () => tegnBedreSvaerd(ctx));
+    tegnArkBillede(ctx, ark[s.slot], info, nr, ramt);
+    if (har('svaerd')) med(info.svaerd[nr], () => tegnGuldParer(ctx));
+    if (!ramt) med(info.hoved[nr], () => tegnBlink(ctx, OEJNE, v.blink));
+    if (har('rustning')) {
+      med(0, () => tegnRustningBen(ctx, true, stilling(BEN, {}).ben.bagest));
+      med(info.krop[nr], () => tegnRustning(ctx, farve));
+    }
+    if (har('skjold')) med(info.krop[nr], () => tegnSkjold(ctx, farve));
   } else {
     const st = stilling(BEN, v);
     ctx.translate(0, st.ned);
@@ -523,7 +597,7 @@ export function tegnRidder(ctx, figurer, s, v, farve) {
     tegnBen(ctx, dele.ben.bagest, BEN.bagest, st.ben.bagest, ramt);
     tegnRustningBen(ctx, har('rustning'), st.ben.bagest);
     ctx.restore();
-    tegnOverkrop(ctx, dele, ramt, s.slagT, har, farve, st.laen);
+    tegnOverkrop(ctx, dele, ramt, s.slagT, har, farve, st.laen, v.blink);
   }
   ctx.restore();
 }
@@ -553,7 +627,15 @@ const NY = {
     },
   },
   fjer: { x: 205, y: 0, w: 115, h: 95 },
-  troeje: { x: 55, y: 222, w: 170, h: 215 },
+  troeje: { x: 55, y: 222, w: 192, h: 215 },
+  oejne: {
+    farve: ['#a87b66', '#f6bd9f'], streg: 3,
+    kanter: [
+      [[110, 97], [113, 93], [130, 92], [150, 90], [156, 95], [152, 103], [143, 108], [130, 109], [118, 105]],
+      [[177, 97], [182, 88], [192, 81], [206, 76], [213, 78], [221, 88], [224, 93], [217, 100], [205, 104], [192, 105], [181, 102]],
+    ],
+  },
+  kind: [[106, 120], [115, 120], [116, 172], [108, 172]],    // her var der et lille hul i kinden på billedet
   skjold: { x: 100, y: 345, s: 0.52 },
   rustning: {
     skulder: [[122, 262, 34], [210, 260, 32]],
@@ -593,8 +675,14 @@ function farvMedMaske(kilde, hue, maske) {
   g.drawImage(kun, 0, 0);
   return c;
 }
-function lavNyRidder(billede, info, slagArk, slagInfo) {
-  const W = billede.width, H = billede.height;
+function lavNyRidder(raat, info, slagArk, slagInfo) {
+  const W = raat.width, H = raat.height;
+  const billede = lavLaerred(W, H), bg = billede.getContext('2d');
+  bg.drawImage(raat, 0, 0);
+  bg.globalCompositeOperation = 'destination-over';
+  bg.fillStyle = '#fdf3ec';
+  polygonSti(bg, NY.kind, 0, 0);
+  bg.fill();
   const overkropAf = (kilde) => { const d = { x: 0, y: 0, w: W, h: NY.overkropBund }; return kunBaekken(klip(kilde, d), d, NY.ben); };
   const helt = (a) => [{ x: 0, y: 0, w: a.width, h: a.height }];
   // udstyret i videoen og guldklingen på billedet regnes ud fra den røde ridder
@@ -642,11 +730,13 @@ function tegnNyRidder(ctx, figurer, s, v, farve) {
   }
   // i billedets koordinater med fødderne i origo
   const iBilledet = () => { ctx.scale(ny.k, ny.k); ctx.translate(-fod.x, -fod.y); };
+  const guldklinge = () => ctx.drawImage(ny.guld, 0, 0, ny.guld.width, NY.hofte, 0, 0, ny.guld.width, NY.hofte);
   const overkrop = (vinkel) => {
     ctx.save();
     ctx.translate(fod.x, NY.hofte); ctx.rotate(vinkel); ctx.translate(-fod.x, -NY.hofte);
     ctx.drawImage(hent(f.overkrop), 0, 0);
-    if (har('svaerd')) ctx.drawImage(ny.guld, 0, 0, ny.guld.width, NY.hofte, 0, 0, ny.guld.width, NY.hofte);   // guldklinge
+    if (!ramt) tegnBlink(ctx, NY.oejne, v.blink);
+    if (har('svaerd')) guldklinge();
     tegnNyUdstyr(ctx, har, farve);
     ctx.restore();
   };
@@ -665,6 +755,8 @@ function tegnNyRidder(ctx, figurer, s, v, farve) {
     ctx.translate(0, -(HEST.fod - HEST.sadel.y) + hoften - 10);
     iBilledet();
     tegnBen(ctx, f.ben.bagest, NY.ben.bagest, benLed(NY.ben.bagest, RIDE), ramt);
+    const nr = aandeBillede(ny.aande.info, v);
+    if (nr >= 0) ctx.translate(0, ny.aande.info.hoved[nr]);
     overkrop(slagKrop(s.slagT) * 1.4);
     ctx.restore();
   } else if (s.slagT >= 0) {
@@ -680,6 +772,15 @@ function tegnNyRidder(ctx, figurer, s, v, farve) {
     ctx.translate(krop.dx, krop.dy);
     tegnNyUdstyr(ctx, har, farve, true);
     ctx.restore();
+  } else if (v.stille > 0) {
+    // Han står stille og trækker vejret
+    const { info, ark } = ny.aande, nr = aandeBillede(info, v);
+    tegnArkBillede(ctx, ark[s.slot], info, nr, ramt);
+    iBilledet();
+    const med = (dy, tegn) => { ctx.save(); ctx.translate(0, dy); tegn(); ctx.restore(); };
+    if (!ramt) med(info.hoved[nr], () => tegnBlink(ctx, NY.oejne, v.blink));
+    if (har('svaerd')) med(info.svaerd[nr], guldklinge);
+    med(info.krop[nr], () => tegnNyUdstyr(ctx, har, farve));
   } else {
     const st = stilling(NY.ben, v);
     iBilledet();
@@ -812,7 +913,7 @@ function tegnArkBillede(ctx, ark, info, i, ramt = false) {
   ctx.restore();
 }
 
-function tegnOverkrop(ctx, dele, ramt, slagT, har, farve, laen = 0) {
+function tegnOverkrop(ctx, dele, ramt, slagT, har, farve, laen = 0, blink = 0) {
   const o = dele.overkrop;
   ctx.save();
   ctx.translate(o.led.x - FOD.x, o.led.y - FOD.y);
@@ -830,6 +931,7 @@ function tegnOverkrop(ctx, dele, ramt, slagT, har, farve, laen = 0) {
   if (har('svaerd')) tegnGuldParer(ctx);
   ctx.restore();
   ctx.drawImage(ramt ? o.ramt : o.normal, o.x, o.y);
+  if (!ramt) tegnBlink(ctx, OEJNE, blink);
   if (har('rustning')) tegnRustning(ctx, farve);
   if (har('skjold')) tegnSkjold(ctx, farve);
   ctx.restore();
