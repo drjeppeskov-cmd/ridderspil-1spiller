@@ -725,24 +725,22 @@ function tegnMedSkygge(sx, sy, jordY, k, hest, moerke, skyggeStyrke, tegnHam) {
   f.fillRect(0, 0, px, px);
   ctx.save();
   ctx.globalAlpha = skyggeStyrke;
-  // spejlet ned i græsset fra fødderne, trykket flad og skrå
-  ctx.transform(1, 0, SKYGGE_SKRAA, -SKYGGE_FLAD, sx, jordY);
+  // spejlet ned i græsset fra fødderne, trykket flad og skrå. Den begynder lidt oppe bag skoene, så den rører dem
+  ctx.transform(1, 0, SKYGGE_SKRAA, -SKYGGE_FLAD, sx, jordY - 9 * k);
   ctx.drawImage(formLaerred, 0, 0, px, px, -B / 2, -B * FOD, B, B);
   ctx.restore();
 
-  // mørk plet lige under fødderne, så skyggen hænger fast ved fødderne
-  // (skyggen af de tynde ben er næsten usynlig, så ellers ser det ud, som om den starter længere nede)
-  const rx = RIDDER_HOEJDE * (hest ? 0.42 : 0.17) * k, ry = rx * 0.3;
+  // mørkere lige under skoene: kun det nederste af formen, lagt helt fladt, så man kan se, at han står på græsset
+  const op = 75 * k, ned = 14 * k;
   ctx.save();
-  ctx.globalAlpha = Math.min(1, skyggeStyrke * 1.6);
-  ctx.translate(sx - rx * 0.12, jordY + ry * 0.15);
-  ctx.scale(1, ry / rx);
-  const pletFarve = ctx.createRadialGradient(0, 0, 0, 0, 0, rx);
-  pletFarve.addColorStop(0, 'rgba(0, 0, 0, 0.6)');
-  pletFarve.addColorStop(0.6, 'rgba(0, 0, 0, 0.35)');
-  pletFarve.addColorStop(1, 'rgba(0, 0, 0, 0)');
-  ctx.fillStyle = pletFarve;
-  ctx.beginPath(); ctx.arc(0, 0, rx, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.rect(sx - B / 2, jordY - 14 * k, B, 60 * k); ctx.clip();
+  for (const [flad, loeft, styrke] of [[0.34, 9, 0.9], [0.18, 7, 1.1]]) {
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, skyggeStyrke * styrke);
+    ctx.transform(1, 0, SKYGGE_SKRAA * 0.5, -flad, sx, jordY - loeft * k);
+    ctx.drawImage(formLaerred, 0, (B * FOD - op) * DPR, px, (op + ned) * DPR, -B / 2, -op, B, op + ned);
+    ctx.restore();
+  }
   ctx.restore();
 
   // ridderen, lidt mørkere i skygge
