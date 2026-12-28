@@ -170,7 +170,7 @@ function fjernPolygon(lae, d, punkter) {
 
 // Indlæs tegningerne og lav alle dele (én gang)
 export async function lavFigurer() {
-  const [tegning, skarp, baggrundArk, baggrundInfo, angrebArk, angrebInfo, doedArk, doedInfo, nyBillede, nyInfo, nySlagArk, nySlagInfo, nyDoedArk, nyDoedInfo, nyDoedFjer] = await Promise.all([
+  const [tegning, skarp, baggrundArk, baggrundInfo, angrebArk, angrebInfo, doedArk, doedInfo, nyBillede, nyInfo, nySlagArk, nySlagInfo, nyDoedArk, nyDoedInfo, nyDoedFjer, blodArk, blodInfo] = await Promise.all([
     hentBillede('billeder/ridder-og-hest.jpg'),
     // skarpe billede af borgene med træerne – bruges, når portens video er færdig
     hentBillede('billeder/IMG_3575.JPG'),
@@ -193,6 +193,9 @@ export async function lavFigurer() {
     hentBillede('billeder/ridder-ny-doed.png'),
     fetch('billeder/ridder-ny-doed.json').then((r) => r.json()),
     hentBillede('billeder/ridder-ny-doed-fjer.png'),   // hvor fjeren på hjelmen er i hvert billede
+    // video af blodet ("Blod"): det sprøjter ud, falder og bliver liggende på jorden
+    hentBillede('billeder/blod-ark.png'),
+    fetch('billeder/blod-ark.json').then((r) => r.json()),
   ]);
   const uden = fjernPapir(tegning);
   const riddere = FARVER.map((f) => {
@@ -218,7 +221,7 @@ export async function lavFigurer() {
   const ny = lavNyRidder(nyBillede, nyInfo, nySlagArk, nySlagInfo);
   // På blåt hold bliver fjeren på hjelmen blå. Blodet skal være rødt på begge hold.
   ny.doed = { ark: FARVER.map((f, i) => (i === 0 ? nyDoedArk : farvMedMaske(nyDoedArk, BLAA_HUE, nyDoedFjer))), info: nyDoedInfo };
-  return { riddere, hest, baggrund, angrebInfo, doedInfo, ny, skygge: lavSkygge(skarp) };
+  return { riddere, hest, baggrund, angrebInfo, doedInfo, ny, blod: { ark: blodArk, info: blodInfo }, skygge: lavSkygge(skarp) };
 }
 
 // ---------- tegn én ridder ----------
@@ -607,6 +610,18 @@ function tegnAngreb(ctx, ark, info, andel, ramt) {
 // Ét billede fra et billedark (fra en video): skaleret, så ridderen er lige så høj som den tegnede,
 // og med fødderne samme sted
 let ramtLaerred = null;
+// Blodet fra et slag. t = sekunder siden slaget; til sidst bliver det sidste billede (pletterne på jorden) stående.
+// (0, 0) er på jorden under ridderen, og blodet flyver mod højre. loeft = hvor højt oppe han blev ramt (i et hop).
+export function blodPaaJorden(figurer, t) { return t * figurer.blod.info.fps >= figurer.blod.info.jord; }
+export function tegnBlod(ctx, figurer, t, loeft = 0) {
+  const { ark, info } = figurer.blod;
+  const i = Math.floor(t * info.fps);
+  ctx.save();
+  ctx.translate(0, -loeft * Math.max(0, 1 - i / info.jord));
+  tegnArkBillede(ctx, ark, info, i);
+  ctx.restore();
+}
+
 function tegnArkBillede(ctx, ark, info, i, ramt = false) {
   i = Math.max(0, Math.min(info.antal - 1, i));
   if (info.billeder) i = info.billeder[i];

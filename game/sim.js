@@ -19,11 +19,14 @@ export const REGLER = {
   svaerdSpids: 2.2,         // hvor langt foran ridderen sværdspidsen når (målt i videoen)
   kropHalv: 0.45,           // halvdelen af en ridders krop – sværdet skal ind på kroppen for at gøre skade
   strejf: 0.35,             // rammer kun de yderste 35 cm af sværdet kroppen, er det et strejf: ingen skade
-  skade: 20,                // (STANDARD) 5 slag = død
+  skade: 6,                 // det normale sværd: 8 slag = død
+  skadeSvaerd: 8,           // det opgraderede sværd: 6 slag = død
+  blodVed: 0.5,             // har ridderen højst så stor en del af sine liv tilbage, kommer der blod, når han bliver ramt
   undvigVarighed: 0.35,     // (STANDARD) hurtigt sidespring, kan ikke rammes imens
   undvigFart: 10,
   undvigPause: 1.5,
-  maxLiv: 100,
+  maxLiv: 45,
+  maxLivRustning: 60,       // med rustning (1/3 flere liv)
   runderForSejr: 3,         // (STANDARD) først til 3 vundne runder
   versusTid: 3,
   udgangTid: 2.5,           // ridderne går ud af borgen
@@ -94,13 +97,13 @@ export function nytSpil({ todi = false } = {}) {
 }
 
 export function maxLiv(s) {
-  return s.opgraderinger.includes('rustning') ? 130 : REGLER.maxLiv;
+  return s.opgraderinger.includes('rustning') ? REGLER.maxLivRustning : REGLER.maxLiv;
 }
 function fart(s) {
   return REGLER.fart * (s.opgraderinger.includes('hest') ? 1.6 : 1);
 }
 function skade(s) {
-  return s.opgraderinger.includes('svaerd') ? 30 : REGLER.skade;
+  return s.opgraderinger.includes('svaerd') ? REGLER.skadeSvaerd : REGLER.skade;
 }
 // Hvor langt foran ridderen sværdspidsen når
 export function svaerdSpids(s) {
@@ -413,7 +416,7 @@ function slag(spil, dt) {
         const d2 = afst || 1;
         m.kx = ((m.x - s.x) / d2) * 6;
         m.kz = ((m.z - s.z) / d2) * 6;
-        spil.haendelser.push({ type: 'ramt', slot: m.slot, skade: dmg });
+        spil.haendelser.push({ type: 'ramt', slot: m.slot, skade: dmg, blod: m.liv <= maxLiv(m) * REGLER.blodVed });
         if (m.liv <= 0) { afslutRunde(spil, s.slot); return; }
       } else if (udfald === 'forbi') {
         spil.haendelser.push({ type: 'forbi', slot: s.slot });

@@ -16,8 +16,11 @@ body.passer {
   width: var(--synlig-b, 100%); height: var(--synlig-h, 100%);
   transform: translate(var(--synlig-x, 0), var(--synlig-y, 0));
 }
-/* fra hjemmeskærmen: hvis der alligevel er en kant under spillet, er den græsgrøn og ikke himmelblå */
-html.hjemmeskaerm, html.hjemmeskaerm body { background: #3f6e27; }
+/* fra hjemmeskærmen: siden er lige så høj som skærmen (sat fra spil2d.js), og spillet ligger på selve siden.
+   Er der alligevel en kant under spillet, er den sort */
+html.hjemmeskaerm, html.hjemmeskaerm body { background: #000; }
+html.hjemmeskaerm body.passer { position: absolute; }
+html.hjemmeskaerm #styring { bottom: var(--kant, 0px); }
 #scene, #scene canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 .skjult { display: none !important; }
 

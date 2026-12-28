@@ -1,7 +1,7 @@
 // 2D-udgaven af ridderspillet: egen baggrund og ridder, set helt fra siden.
 // Skærme, knapper og forbindelse er de samme som i 3D-udgaven (spil.js) – kun tegningen er anderledes.
 // Kører i sit eget "rum" på serveren (/ws2d), så 2D og 3D ikke blander sig.
-import { lavFigurer, tegnRidder, tegnHug, tegnBaggrund as tegnBaggrundsBillede, FARVER, RIDDER_HOEJDE, HEST_HOEJDE, BAGGRUND } from './tegning2d.js';
+import { lavFigurer, tegnRidder, tegnHug, tegnBlod, blodPaaJorden, tegnBaggrund as tegnBaggrundsBillede, FARVER, RIDDER_HOEJDE, HEST_HOEJDE, BAGGRUND } from './tegning2d.js';
 import * as lyd from './lyd.js';
 import * as musik from './musik.js';
 import { lokalForbindelse } from './lokalt-spil.js';
@@ -75,11 +75,18 @@ function tilpasStoerrelse() {
   const rod = document.body.style;
   rod.setProperty('--synlig-b', W + 'px');
   rod.setProperty('--synlig-h', H + 'px');
+  // Selve siden skal også være så høj som skærmen, ellers tegner iPad'en ikke det nederste stykke.
+  // Knapperne holdes inden for det, iPad'en siger, man kan se (--kant), så de aldrig ligger under kanten.
+  if (FRA_HJEMMESKAERM) {
+    document.documentElement.style.height = H + 'px';
+    rod.setProperty('--kant', Math.max(0, H - window.innerHeight) + 'px');
+  }
   rod.setProperty('--synlig-x', (vv ? vv.offsetLeft : 0) + 'px');
   rod.setProperty('--synlig-y', (vv ? vv.offsetTop : 0) + 'px');
   document.body.classList.toggle('lav', H <= 500);
-  laerred.width = Math.round(W * DPR);
-  laerred.height = Math.round(H * DPR);
+  // kun når målet er ændret – ellers bliver billedet slettet (og kan blinke) hver gang, der måles
+  const bw = Math.round(W * DPR), bh = Math.round(H * DPR);
+  if (laerred.width !== bw || laerred.height !== bh) { laerred.width = bw; laerred.height = bh; }
   visMaal();
 }
 window.addEventListener('resize', tilpasStoerrelse);
@@ -170,6 +177,7 @@ function modtag(b) {
 
 // ---------- lyde og gnister ----------
 const gnister = [];
+const blod = [];              // blodet fra slagene i denne runde – det bliver liggende, til en ny runde starter
 let rystelse = 0;
 
 function haendelse(h) {
@@ -188,7 +196,8 @@ function haendelse(h) {
     case 'ramt': {
       lyd.spil('ramt');
       const p = visning[h.slot];
-      for (let i = 0; i < 16; i++) {
+      if (h.blod) blod.push({ slot: h.slot, x: p.x, y: p.y, retning: p.retning, t: 0 });
+      else for (let i = 0; i < 16; i++) {   // har han mange liv, er det bare gnister
         gnister.push({ x: p.x, y: 1.3 + p.y, vx: (Math.random() - 0.5) * 7, vy: Math.random() * 6, liv: 0.5 });
       }
       if (h.slot === mitSlot) rystelse = 0.35;
@@ -586,10 +595,13 @@ function tegn() {
   tegnBaggrund();
 
   const iSpil = senest && senest.fase !== 'lobby' && senest.fase !== 'versus';
+  if (!iSpil || senest.fase === 'udgang') blod.length = 0;   // ny runde: rent græs
   if (figurer && senest && iSpil) {
+    tegnAltBlod(dt, true);    // pletterne på jorden ligger under ridderne
     // Samme billede på begge iPads: rød først, blå ovenpå – men den, der slår, står altid forrest
     const raekke = senest.spillere[0].slagT >= 0 && senest.spillere[1].slagT < 0 ? [1, 0] : [0, 1];
     for (const slot of raekke) tegnEn(senest.spillere[slot], visning[slot], alder);
+    tegnAltBlod(0, false);    // blodet i luften er foran dem
     tegnGnister(dt);
   }
   if (underkant) tegnUnderkant();
@@ -719,6 +731,23 @@ function tegnMedSkygge(sx, sy, jordY, k, hest, moerke, skyggeStyrke, tegnHam) {
     g.fillRect(0, 0, px, px);
   }
   ctx.drawImage(ridderLaerred, 0, 0, px, px, sx - B / 2, sy - B * FOD, B, B);
+}
+
+function tegnAltBlod(dt, paaJorden) {
+  const k = (PORT_HOEJDE / RIDDER_HOEJDE) * Z;
+  for (const b of blod) {
+    b.t += dt;
+    const landet = blodPaaJorden(figurer, b.t);
+    // slaget skubber ridderen tilbage: blodet følger med ham, til det rammer jorden – så bliver det liggende dér
+    if (!landet) b.x = visning[b.slot].x;
+    if (landet !== paaJorden) continue;
+    const [x, y] = tilSkaerm(b.x, 0);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(b.retning * k, k);
+    tegnBlod(ctx, figurer, b.t, b.y * OP_PR_METER * Z / k);
+    ctx.restore();
+  }
 }
 
 function tegnGnister(dt) {
