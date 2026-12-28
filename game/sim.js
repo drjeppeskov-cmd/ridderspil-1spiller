@@ -22,6 +22,8 @@ export const REGLER = {
   skade: 6,                 // det normale sværd: 8 slag = død
   skadeSvaerd: 8,           // det opgraderede sværd: 6 slag = død
   blodVed: 0.5,             // har ridderen højst så stor en del af sine liv tilbage, kommer der blod, når han bliver ramt
+  splatVed: 15,             // under så mange liv kommer der også et splat, når han bliver ramt (børnene)
+  saaretVed: 8,             // med så få liv ser han hårdt såret ud. Ingen slag skader mere end 8, så man når altid at se det
   undvigVarighed: 0.35,     // (STANDARD) hurtigt sidespring, kan ikke rammes imens
   undvigFart: 10,
   undvigPause: 1.5,
@@ -419,7 +421,7 @@ function slag(spil, dt) {
         const d2 = afst || 1;
         m.kx = ((m.x - s.x) / d2) * 6;
         m.kz = ((m.z - s.z) / d2) * 6;
-        spil.haendelser.push({ type: 'ramt', slot: m.slot, skade: dmg, blod: m.liv <= maxLiv(m) * REGLER.blodVed });
+        spil.haendelser.push({ type: 'ramt', slot: m.slot, skade: dmg, blod: m.liv <= maxLiv(m) * REGLER.blodVed, splat: m.liv < REGLER.splatVed });
         if (m.liv <= 0) { afslutRunde(spil, s.slot); return; }
       } else if (udfald === 'forbi') {
         spil.haendelser.push({ type: 'forbi', slot: s.slot });
@@ -459,6 +461,7 @@ export function tilstand(spil) {
       undvigT: rund(s.undvigT),
       undvigKlar: rund(s.undvigKlar),
       ramtT: rund(Math.min(s.ramtT, 9)),
+      saaret: s.liv <= REGLER.saaretVed,
       ganger: !!s.ganger,
       robot: !!s.robot,
       ridder: s.ridder,

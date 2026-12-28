@@ -197,7 +197,8 @@ function haendelse(h) {
       lyd.spil('ramt');
       const p = visning[h.slot];
       if (h.blod) {
-        blod.push({ slot: h.slot, x: p.x, y: p.y, retning: p.retning, t: 0 });
+        blod.push({ slot: h.slot, x: p.x, y: p.y, retning: p.retning, t: 0, slags: 'blod' });
+        if (h.splat) blod.push({ slot: h.slot, x: p.x, y: p.y, retning: p.retning, t: 0, slags: 'splat' });   // under 15 liv
         lyd.spilBlod();
       } else for (let i = 0; i < 16; i++) {   // har han mange liv, er det bare gnister
         gnister.push({ x: p.x, y: 1.3 + p.y, vx: (Math.random() - 0.5) * 7, vy: Math.random() * 6, liv: 0.5 });
@@ -758,7 +759,7 @@ function tegnAltBlod(dt, paaJorden) {
   const k = (PORT_HOEJDE / RIDDER_HOEJDE) * Z;
   for (const b of blod) {
     b.t += dt;
-    const landet = blodPaaJorden(figurer, b.t);
+    const landet = blodPaaJorden(figurer, b.t, b.slags);
     // slaget skubber ridderen tilbage: blodet følger med ham, til det rammer jorden – så bliver det liggende dér
     if (!landet) b.x = visning[b.slot].x;
     if (landet !== paaJorden) continue;
@@ -766,7 +767,7 @@ function tegnAltBlod(dt, paaJorden) {
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(b.retning * k, k);
-    tegnBlod(ctx, figurer, b.t, b.y * OP_PR_METER * Z / k);
+    tegnBlod(ctx, figurer, b.t, b.y * OP_PR_METER * Z / k, b.slags);
     ctx.restore();
   }
 }
