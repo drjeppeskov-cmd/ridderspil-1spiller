@@ -1,7 +1,7 @@
 // 2D-udgaven af ridderspillet: egen baggrund og ridder, set helt fra siden.
 // Skærme, knapper og forbindelse er de samme som i 3D-udgaven (spil.js) – kun tegningen er anderledes.
 // Kører i sit eget "rum" på serveren (/ws2d), så 2D og 3D ikke blander sig.
-import { lavFigurer, tegnRidder, tegnHug, tegnBlod, blodPaaJorden, tegnBaggrund as tegnBaggrundsBillede, FARVER, RIDDER_HOEJDE, HEST_HOEJDE, BAGGRUND } from './tegning2d.js';
+import { lavFigurer, hentKaemp, tegnKaemp, tegnRidder, tegnHug, tegnBlod, blodPaaJorden, tegnBaggrund as tegnBaggrundsBillede, FARVER, RIDDER_HOEJDE, HEST_HOEJDE, BAGGRUND } from './tegning2d.js';
 import * as lyd from './lyd.js';
 import * as musik from './musik.js';
 import { lokalForbindelse } from './lokalt-spil.js';
@@ -114,6 +114,10 @@ document.addEventListener('dblclick', (e) => e.preventDefault(), { passive: fals
 let figurer = null;
 lavFigurer().then((f) => { figurer = f; sendSkaerm('figurer klar'); }, (e) => send({ t: 'skaerm', hvorfor: 'figurer fejlede: ' + e.message }));
 
+let kaemp = null;             // video "KÆMP!"
+let kaempKlang = false;       // har sværdene i videoen klinget?
+hentKaemp().then((k) => { kaemp = k; }, () => {});
+
 // ---------- forbindelse til PC'en ----------
 let ws = null;
 let mitSlot = -1;
@@ -213,7 +217,9 @@ function haendelse(h) {
     }
     case 'fase':
       if (h.fase === 'versus') lyd.spil('tromme');
-      if (h.fase === 'kamp') lyd.spil('trompet');
+      if (kaemp && h.fase === 'udgang') kaemp.goerKlar().catch(() => {});
+      else if (kaemp && h.fase !== 'kaemp') kaemp.slip();
+      if (h.fase === 'kaemp') { lyd.spil('trompet'); kaempKlang = false; }
       break;
   }
 }
@@ -281,7 +287,6 @@ function opdaterSkaerme(b) {
   // store beskeder midt på skærmen
   let tekst = '', lille = false;
   if (f === 'udgang') tekst = `Runde ${b.runde}`;
-  else if (f === 'kamp' && b.faseTid < 1) tekst = 'KÆMP!';
   else if (f === 'kamp' && b.spillere.some((s) => !s.forbundet)) {
     tekst = `Venter på ${b.spillere.find((s) => !s.forbundet).navn}…`; lille = true;
   } else if (f === 'rundeSlut') {
@@ -319,7 +324,7 @@ function opdaterSkaerme(b) {
   if (f !== 'kamp') { givOpSikker = 0; $('givOp').classList.remove('sikker'); $('givOp').textContent = '🏳️ Giv op'; }
 
   // Riddermusik: starter forfra, når en bane går i gang, kører i ring, og stopper, når nogen har vundet
-  const iBane = (x) => x === 'udgang' || x === 'kamp';
+  const iBane = (x) => x === 'udgang' || x === 'kaemp' || x === 'kamp';
   if (iBane(f) && (!iBane(forrigeFase) || !musik.spillerNu())) musik.start();
   else if (!iBane(f) && musik.spillerNu()) musik.stop();
 
@@ -633,7 +638,42 @@ function tegn() {
     tegnAltBlod(0, false);    // blodet i luften er foran dem
     tegnGnister(dt);
   }
+  tegnKaempVideo(dt, alder);
   if (underkant) tegnUnderkant();
+}
+
+// Efter "Runde 1" kommer video "KÆMP!". Imens er borgene bag den mørke og slørede.
+// Sløringen: skærmen tegnes meget lille og så stor igen (det virker på alle iPads).
+const MOERK_TID = 0.25;      // så hurtigt bliver det mørkt, og så hurtigt bliver det lyst igen
+let moerkt = 0;              // 0 = helt normalt, 1 = mørkt og sløret
+const lilleLaerred = [5, 20].map((del) => ({ del, c: document.createElement('canvas') }));
+function tegnKaempVideo(dt, alder) {
+  const iGang = !!senest && senest.fase === 'kaemp';
+  moerkt = Math.max(0, Math.min(1, moerkt + (iGang ? dt : -dt) / MOERK_TID));
+  if (moerkt <= 0) return;
+  const [halv, lille] = lilleLaerred;
+  for (const l of lilleLaerred) {
+    const b = Math.max(2, Math.round(laerred.width / l.del)), h = Math.max(2, Math.round(laerred.height / l.del));
+    if (l.c.width !== b || l.c.height !== h) { l.c.width = b; l.c.height = h; }
+  }
+  const kopi = (fra, til) => {
+    const g = til.getContext('2d');
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(fra, 0, 0, til.width, til.height);
+  };
+  kopi(laerred, halv.c); kopi(halv.c, lille.c); kopi(lille.c, halv.c);
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.globalAlpha = moerkt;
+  ctx.drawImage(halv.c, 0, 0, W, H);
+  ctx.globalAlpha = moerkt * 0.6;
+  ctx.fillStyle = '#04060c';
+  ctx.fillRect(0, 0, W, H);
+  ctx.globalAlpha = 1;
+  if (!iGang || !kaemp) return;
+  const t = senest.faseTid + alder;
+  tegnKaemp(ctx, kaemp, t, W, H);
+  // klangen kommer i det billede, hvor sværdene rammer hinanden
+  if (!kaempKlang && t >= kaemp.klang) { kaempKlang = true; if (t < kaemp.klang + 0.3) lyd.spil('klang'); }
 }
 
 // Fra hjemmeskærmen kan iPad'en vise et stykke skærm under siden (der kom en stribe i bunden).
@@ -809,7 +849,8 @@ function styrKamera(dt) {
   const egenStart = mitSlot >= 0 && (f === 'versus' || f === 'udgang');
   const doed = senest && ['rundeSlut', 'opgrader', 'slut'].includes(f) ? senest.spillere.find((s) => s.liv <= 0) : null;
   let maalM = 0, maalZoom = 1;
-  const iLobby = f === 'lobby';
+  // mens "KÆMP!" kører, ses begge borge – og til sidst zoomer kameraet ind på ridderne igen
+  const iLobby = f === 'lobby' || (f === 'kaemp' && senest.faseTid < 2.4);
   oversigt += ((iLobby ? 1 : 0) - oversigt) * (1 - Math.exp(-2.5 * dt));
   if (iLobby) {
     maalZoom = 0;                       // hele billedet
@@ -820,7 +861,7 @@ function styrKamera(dt) {
   } else if (doed) {
     maalM = visning[doed.slot].x;
     maalZoom = 1.4;
-  } else if (senest && (f === 'udgang' || f === 'kamp' || f === 'rundeSlut' || f === 'opgrader' || f === 'slut')) {
+  } else if (senest && (f === 'udgang' || f === 'kaemp' || f === 'kamp' || f === 'rundeSlut' || f === 'opgrader' || f === 'slut')) {
     maalM = (visning[0].x + visning[1].x) / 2;
     // begge riddere skal kunne ses, med plads omkring dem
     const bredde = (Math.abs(visning[0].x - visning[1].x) + 7) * BG.pxPrMeter;

@@ -192,6 +192,39 @@ function fjernPolygon(lae, d, punkter) {
 }
 
 // Indlæs tegningerne og lav alle dele (én gang)
+// ---------- video "KÆMP!", der kommer efter "Runde 1" ----------
+// Klippet ud af det grønne. Hvert billede ligger i arket som [x, y, b, h] og skal stå på [x, y, b, h] i videoen.
+export async function hentKaemp() {
+  const [data, info] = await Promise.all([
+    fetch('billeder/kaemp-ark.webp').then((r) => r.blob()),
+    fetch('billeder/kaemp-ark.json').then((r) => r.json()),
+  ]);
+  let nr = 0;
+  const kaemp = {
+    info, ark: null,
+    klang: info.klang / info.fps,          // her rammer sværdene hinanden (sekunder)
+    // Arket fylder meget, når det er pakket ud. Det bliver gjort klar, mens porten går op, så videoen
+    // ikke hakker, og smidt væk igen, når videoen er færdig.
+    async goerKlar() {
+      const min = ++nr;
+      const ark = await (window.createImageBitmap ? createImageBitmap(data) : hentBillede(URL.createObjectURL(data)));
+      if (min === nr && !kaemp.ark) kaemp.ark = ark; else if (ark.close) ark.close();
+    },
+    slip() { nr++; if (kaemp.ark && kaemp.ark.close) kaemp.ark.close(); kaemp.ark = null; },
+  };
+  return kaemp;
+}
+export function tegnKaemp(ctx, kaemp, t, W, H) {
+  const { ark, info } = kaemp;
+  const nr = info.billeder[Math.floor(t * info.fps)];
+  if (!ark || nr === undefined || nr < 0) return;
+  // fylder hele skærmen, men aldrig så meget, at bogstaverne ryger ud over kanten
+  const s = Math.min(Math.max(W / info.w, H / info.h), W / (info.w * 0.8));
+  const [sx, sy, sb, sh, x, y, b, h] = info.felter[nr];
+  const x0 = (W - info.w * s) / 2, y0 = info.h * s >= H ? (H - info.h * s) / 2 : H - info.h * s;
+  ctx.drawImage(ark, sx, sy, sb, sh, x0 + x * s, y0 + y * s, b * s, h * s);
+}
+
 export async function lavFigurer() {
   const [tegning, skarp, baggrundArk, baggrundInfo, angrebArk, angrebInfo, doedArk, doedInfo, nyBillede, nyInfo, nySlagArk, nySlagInfo, nyDoedArk, nyDoedInfo, nyDoedFjer, blodArk, blodInfo, aandeArk, aandeInfo, nyAandeArk, nyAandeInfo,
     avArk, avInfo, nyAvArk, nyAvInfo, splatArk, splatInfo, saaretBillede, nySaaretBillede, hovedSpor,

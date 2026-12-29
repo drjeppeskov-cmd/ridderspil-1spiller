@@ -22,7 +22,9 @@ const BLOD = [
   { url: 'billeder/blodlyd-2.mp3' },
   { url: 'billeder/blodlyd-3.mp3' },
 ];
-const FILER = ['billeder/doedslyd-ny.wav', 'billeder/doedslyd-gammel.wav', ...BLOD.map((b) => b.url)];
+// To sværd, der rammer hinanden (fundet af børnene på Pixabay). Klippet, så klangen kommer med det samme.
+const KLANG = 'billeder/svaerdklang.wav';
+const FILER = [KLANG, 'billeder/doedslyd-ny.wav', 'billeder/doedslyd-gammel.wav', ...BLOD.map((b) => b.url)];
 const hentede = new Map();
 function hentFil(url) {
   if (!hentede.has(url)) {
@@ -106,10 +108,7 @@ export function spil(navn) {
       for (const [f, s] of [[520, 0.25], [1310, 0.15], [2250, 0.08]]) tone('triangle', f, f * 0.97, 0.5, s);
       sus(2000, 4000, 0.08, 0.4);
       break;
-    case 'klang':  // to sværd, der rammer hinanden: en høj klang, der ringer lidt
-      sus(3000, 6000, 0.05, 0.5);
-      for (const [f, l, s] of [[1180, 0.9, 0.2], [1770, 1.1, 0.16], [2790, 0.8, 0.12], [4130, 0.5, 0.07]]) tone('triangle', f, f * 0.99, l, s);
-      break;
+    case 'klang':  spilFil(KLANG); break;   // to sværd, der rammer hinanden
     case 'strejf': // kun spidsen: et lille, lyst klink uden skade
       tone('triangle', 2600, 2500, 0.18, 0.08);
       tone('triangle', 3900, 3800, 0.12, 0.04);

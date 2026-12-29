@@ -40,6 +40,7 @@ export const REGLER = {
   udgangTid2d: 1.7,         // … så går ridderne lige ud af porten (i alt 1,7 s), og derfra styrer man selv
   kampStart2d: 13.6,        // 2D: her er han lige kommet ud af porten (den står ved 15,6)
   baneKant2d: 18,           // 2D: man kan gå helt tilbage til lidt forbi porten (porten står ved 15,6)
+  kaempTid: 3,              // 2D: video "KÆMP!" – ingen kan gå eller slå, mens den kører
   rundeSlutTid: 2.5,
   afstand: 0.9,             // ridderne kan gå rundt om hinanden, men ikke ind i hinanden
 };
@@ -106,7 +107,7 @@ function nulstilKrop(slot) {
 export function nytSpil({ todi = false } = {}) {
   return {
     todi,
-    fase: 'lobby',           // lobby → versus → udgang → kamp → rundeSlut → opgrader → … → slut
+    fase: 'lobby',           // lobby → versus → udgang → (2D: kaemp) → kamp → rundeSlut → opgrader → … → slut
     faseTid: 0,
     runde: 1,
     rundeVinder: -1,
@@ -286,10 +287,13 @@ export function trin(spil, dt) {
       }
       if (spil.faseTid >= i_alt) {
         for (const s of spil.spillere) s.ganger = false;
-        skiftFase(spil, 'kamp');
+        skiftFase(spil, spil.todi ? 'kaemp' : 'kamp');
       }
       return;
     }
+    case 'kaemp':
+      if (spil.faseTid >= REGLER.kaempTid) skiftFase(spil, 'kamp');
+      return;
     case 'opgrader':
     case 'slut':
       for (const s of spil.spillere) faldNed(s, dt);
