@@ -12,10 +12,14 @@ export const REGLER = {
   slagPause: 1.0,           // Ønske: højst ét slag i sekundet
   slagVarighed: 0.4,        // 3D
   slagRammer: 0.18,         // hvornår i slaget sværdet rammer (3D)
-  slagVarighed2d: 0.75,     // 2D: video "ridderangreb" (28 billeder, lidt hurtigere end i videoen)
-  slagRammer2d: 0.33,       // 2D: det øjeblik i videoen, hvor sværdet hugger fremad
-  slagRammer2dNy: 0.6,      // 2D, den nye ridder (swing.mp4): han trækker sværdet langt tilbage først –
-                            // det kommer frem i billede 19 af 23 (0,62 s)
+  // 2D: slagene varer lige så længe som i videoer, og sværdet rammer der, hvor man ser det (SVAERD_BANE)
+  dybde: 0.3,               // så langt (meter) skal sværdet ind på kroppen for at gøre skade – ellers er det et strejf
+  krop2d: { foran: 0.35, bagved: 0.4, bund: 0.3, top: 2.95 },   // ridderens krop i 2D, uden hans sværd (målt på tegningerne)
+  hop2d: 1.53,              // så meget højere sidder kroppen på skærmen for hver meter, han hopper
+  klingVent: 0.25,          // svinger den anden også, og kommer hans sværd frem inden for så lang tid, mødes sværdene
+  klingSkub: 4,             // når sværdene klinger mod hinanden, skubbes begge lidt tilbage
+  heleUnder: 13,            // Ønske: har ridderen under så mange liv, heler han …
+  heleTid: 3,               // … 1 liv, hver gang der er gået så mange sekunder
   svaerdSpids: 2.2,         // hvor langt foran ridderen sværdspidsen når (målt i videoen)
   kropHalv: 0.45,           // halvdelen af en ridders krop – sværdet skal ind på kroppen for at gøre skade
   strejf: 0.35,             // rammer kun de yderste 35 cm af sværdet kroppen, er det et strejf: ingen skade
@@ -48,6 +52,18 @@ export const OPGRADERINGER = {
   hest:     { navn: 'Hest',         tekst: 'Meget hurtigere' },
 };
 
+// Hvor klingen er foran ridderen i de billeder af slag-videoerne, hvor den er svunget frem (målt i billederne, i meter):
+// [fra billede, til billede, x ved grebet, y ved grebet, x ved spidsen, y ved spidsen]. x = fremad, y = op fra jorden.
+export const SVAERD_BANE = {
+  gammel: { varighed: 28 / 30, klinger: [      // ridderangreb.MP4
+    [12, 14, 0.93, 1.21, 2.09, 1.54], [14, 16, 1.01, 1.74, 1.72, 2.54], [16, 18, 0.92, 1.82, 1.55, 2.70],
+    [18, 20, 0.84, 1.84, 1.44, 2.74], [20, 22, 0.85, 1.58, 1.52, 2.15], [22, 24, 0.51, 1.17, 1.54, 0.92]] },
+  ny: { varighed: 23 / 30, klinger: [          // swing.mp4: han trækker sværdet langt tilbage først
+    [18, 19, 0.67, 1.23, 2.02, 1.84], [19, 21, 1.77, 1.65, 2.72, 2.17], [21, 23, 1.00, 1.49, 1.69, 2.31]] },
+  hest: { varighed: 0.75, klinger: [[5, 10, 0.67, 2.2, 2.4, 2.2]] },     // til hest svinger han over hestens hoved
+};
+const LAENGERE = 0.25;       // det bedre sværd når så meget længere
+
 function nySpiller(slot) {
   return {
     slot,
@@ -75,7 +91,9 @@ function nulstilKrop(slot) {
     liv: REGLER.maxLiv,
     bevaeg: { x: 0, z: 0 },  // joystick (allerede omregnet til verden af iPad'en)
     slagT: -1,               // sekunder siden slaget startede, -1 = slår ikke
-    slagRamt: false,
+    slagRamt: false,         // slaget er afgjort (ramt, klinget eller forbi)
+    slagStrejf: false,       // sværdet har rørt kroppen, men ikke ordentligt
+    heleT: 0,                // sekunder siden han sidst helede
     slagKlar: 0,             // sekunder til man må slå igen
     undvigT: -1,
     undvigRetning: { x: 0, z: 0 },
@@ -165,6 +183,7 @@ export function haandter(spil, slot, besked) {
       if (spil.fase === 'kamp' && s.slagKlar <= 0 && s.undvigT < 0) {
         s.slagT = 0;
         s.slagRamt = false;
+        s.slagStrejf = false;
         s.slagKlar = REGLER.slagPause;
         spil.haendelser.push({ type: 'slag', slot });
       }
@@ -287,7 +306,7 @@ export function trin(spil, dt) {
         faldNed(s, dt);
         if (s.slagT < 0) continue;
         s.slagT += dt;
-        if (s.slagT >= slagTider(spil).varighed) s.slagT = -1;
+        if (s.slagT >= slagTider(spil, s).varighed) s.slagT = -1;
       }
       if (spil.faseTid >= REGLER.rundeSlutTid) {
         const v = spil.spillere[spil.rundeVinder];
@@ -325,6 +344,12 @@ function kampTrin(spil, dt) {
     s.undvigKlar = Math.max(0, s.undvigKlar - dt);
     s.ramtT += dt;
 
+    // er han kommet under 13 liv, heler han langsomt
+    if (s.liv < R.heleUnder) {
+      s.heleT += dt;
+      if (s.heleT >= R.heleTid) { s.heleT -= R.heleTid; s.liv += 1; }
+    } else s.heleT = 0;
+
     // bevægelse
     let vx, vz;
     if (s.undvigT >= 0) {
@@ -359,7 +384,8 @@ function kampTrin(spil, dt) {
 
   // 3D: de kan gå rundt om hinanden, men ikke stå inde i hinanden. 2D: de går lige igennem.
   if (!spil.todi) skilAd(spil);
-  slag(spil, dt);
+  if (spil.todi) slag2d(spil, dt);
+  else slag(spil, dt);
 }
 
 function skilAd(spil) {
@@ -381,11 +407,107 @@ export function udgangTider(spil) {
 }
 
 export function slagTider(spil, s) {
-  return spil.todi
-    ? { varighed: REGLER.slagVarighed2d, rammer: s && s.ridder === 'ny' ? REGLER.slagRammer2dNy : REGLER.slagRammer2d }
-    : { varighed: REGLER.slagVarighed, rammer: REGLER.slagRammer };
+  if (!spil.todi) return { varighed: REGLER.slagVarighed, rammer: REGLER.slagRammer };
+  const bane = svaerdBane(s);
+  return { varighed: bane.varighed, rammer: bane.klinger[0][0] / 30 };
 }
 
+// ---------- slag i 2D: sværdet rammer der, hvor man ser det i videoen ----------
+function svaerdBane(s) {
+  return s.opgraderinger.includes('hest') ? SVAERD_BANE.hest : SVAERD_BANE[s.ridder] || SVAERD_BANE.gammel;
+}
+// Klingen lige nu [x0, y0, x1, y1] set fra ridderen selv, eller null, hvis den ikke er svunget frem
+export function klinge(s) {
+  if (s.slagT < 0) return null;
+  const billede = Math.floor(s.slagT * 30 + 1e-6);
+  const k = svaerdBane(s).klinger.find(([fra, til]) => billede >= fra && billede < til);
+  if (!k) return null;
+  const [, , x0, y0, x1, y1] = k, mere = s.opgraderinger.includes('svaerd') ? LAENGERE : 0;
+  return [x0, y0, x1 + mere, y1];
+}
+// Så langt væk kan modstanderen stå og stadig blive ramt ordentligt (robotten bruger det)
+export function raekkevidde(s) {
+  const bane = svaerdBane(s), mere = s.opgraderinger.includes('svaerd') ? LAENGERE : 0;
+  return Math.max(...bane.klinger.map((k) => k[4])) + mere - REGLER.dybde + REGLER.krop2d.foran;
+}
+// Hvor meget af linjen fra a til b er inde i kassen?
+function indeI(ax, ay, bx, by, x0, x1, y0, y1) {
+  let fra = 0, til = 1;
+  for (const [p, d, lav, hoej] of [[ax, bx - ax, x0, x1], [ay, by - ay, y0, y1]]) {
+    if (Math.abs(d) < 1e-9) { if (p < lav || p > hoej) return 0; continue; }
+    const a = (lav - p) / d, b = (hoej - p) / d;
+    fra = Math.max(fra, Math.min(a, b)); til = Math.min(til, Math.max(a, b));
+  }
+  return til > fra ? (til - fra) * Math.hypot(bx - ax, by - ay) : 0;
+}
+// Hvor langt er sværdet inde på modstanderens krop (meter)? Hans sværd tæller ikke med.
+export function dybdePaaKroppen(s, m) {
+  const k = klinge(s);
+  if (!k || m.undvigT >= 0) return 0;
+  const K = REGLER.krop2d, afst = Math.abs(m.x - s.x), op = (m.y - s.y) * REGLER.hop2d;
+  let bund = K.bund + op, top = K.top + op;
+  if (s.opgraderinger.includes('hest')) bund = Math.min(bund, op);
+  if (m.opgraderinger.includes('hest')) top += 1;                       // rytteren sidder højere
+  const kasse = [afst - K.foran, afst + K.bagved, bund, top];
+  // også fæstet og hænderne lige foran ham selv, hvis de står helt tæt
+  return indeI(k[0], k[1], k[2], k[3], ...kasse) + indeI(0.2, k[1], k[0], k[1], ...kasse);
+}
+// Er begge sværd svunget frem på samme tid, og kan de nå hinanden?
+function svaerdeneMoedes(a, b) {
+  const ka = klinge(a), kb = klinge(b);
+  return !!ka && !!kb && Math.abs(a.y - b.y) < 1 && ka[2] + kb[2] >= Math.abs(a.x - b.x);
+}
+// Svinger han også, og er hans sværd lige ved at komme frem?
+function svaerdPaaVej(m) {
+  if (m.slagT < 0 || m.slagRamt) return false;
+  const om = svaerdBane(m).klinger[0][0] / 30 - m.slagT;
+  return om > 0 && om <= REGLER.klingVent;
+}
+
+function slag2d(spil, dt) {
+  const [a, b] = spil.spillere;
+  for (const s of spil.spillere) if (s.slagT >= 0) s.slagT += dt;
+
+  // Ønske: rammer sværdene hinanden, tager ingen skade – de klinger
+  if (!a.slagRamt && !b.slagRamt && svaerdeneMoedes(a, b)) {
+    a.slagRamt = b.slagRamt = true;
+    const ret = Math.sign(b.x - a.x) || 1;
+    a.kx = -ret * REGLER.klingSkub; b.kx = ret * REGLER.klingSkub;
+    const hoejde = (klinge(a)[3] + klinge(b)[3]) / 2 / REGLER.hop2d + Math.max(a.y, b.y);
+    spil.haendelser.push({ type: 'klang', x: (a.x + b.x) / 2, y: hoejde });
+  }
+
+  for (const s of spil.spillere) {
+    if (s.slagT < 0) continue;
+    const m = spil.spillere[1 - s.slot], bane = svaerdBane(s);
+    if (!s.slagRamt) {
+      const dybde = dybdePaaKroppen(s, m);
+      if (dybde > 0) s.slagStrejf = true;
+      if (dybde >= REGLER.dybde && !svaerdPaaVej(m)) {
+        s.slagRamt = true;
+        giveSkade(spil, s, m);
+        if (m.liv <= 0) { afslutRunde(spil, s.slot); return; }
+      } else if (s.slagT * 30 >= bane.klinger[bane.klinger.length - 1][1]) {
+        s.slagRamt = true;                                              // sværdet er trukket tilbage uden at ramme
+        spil.haendelser.push(s.slagStrejf ? { type: 'strejf', slot: m.slot } : { type: 'forbi', slot: s.slot });
+      }
+    }
+    if (s.slagT >= bane.varighed) s.slagT = -1;
+  }
+}
+
+function giveSkade(spil, s, m) {
+  let dmg = skade(s);
+  if (m.opgraderinger.includes('skjold')) dmg = Math.round(dmg * 2 / 3);
+  m.liv = Math.max(0, m.liv - dmg);
+  m.ramtT = 0;
+  const afst = Math.hypot(m.x - s.x, m.z - s.z) || 1;
+  m.kx = ((m.x - s.x) / afst) * 6;
+  m.kz = ((m.z - s.z) / afst) * 6;
+  spil.haendelser.push({ type: 'ramt', slot: m.slot, skade: dmg, blod: m.liv <= maxLiv(m) * REGLER.blodVed, splat: m.liv < REGLER.splatVed });
+}
+
+// ---------- slag i 3D ----------
 // Rammer sværdet? 'ramt' = ind på kroppen (skade), 'strejf' = kun spidsen rører (ingen skade), 'forbi' = rammer ikke
 export function traeffer(s, m) {
   const R = REGLER;
@@ -410,18 +532,10 @@ function slag(spil, dt) {
     const m = spil.spillere[1 - s.slot];
     if (!s.slagRamt && forrige < rammer && s.slagT >= rammer) {
       s.slagRamt = true;
-      const afst = Math.hypot(m.x - s.x, m.z - s.z);
       const udfald = traeffer(s, m);
       if (udfald === 'strejf') spil.haendelser.push({ type: 'strejf', slot: m.slot });
       if (udfald === 'ramt') {
-        let dmg = skade(s);
-        if (m.opgraderinger.includes('skjold')) dmg = Math.round(dmg * 2 / 3);
-        m.liv = Math.max(0, m.liv - dmg);
-        m.ramtT = 0;
-        const d2 = afst || 1;
-        m.kx = ((m.x - s.x) / d2) * 6;
-        m.kz = ((m.z - s.z) / d2) * 6;
-        spil.haendelser.push({ type: 'ramt', slot: m.slot, skade: dmg, blod: m.liv <= maxLiv(m) * REGLER.blodVed, splat: m.liv < REGLER.splatVed });
+        giveSkade(spil, s, m);
         if (m.liv <= 0) { afslutRunde(spil, s.slot); return; }
       } else if (udfald === 'forbi') {
         spil.haendelser.push({ type: 'forbi', slot: s.slot });
@@ -443,7 +557,6 @@ export function tilstand(spil) {
     vinder: spil.vinder,
     opgivet: spil.opgivet,
     runderForSejr: REGLER.runderForSejr,
-    slagVarighed: slagTider(spil).varighed,
     portTid: udgangTider(spil).port,
     spillere: spil.spillere.map((s) => ({
       slot: s.slot,
@@ -457,6 +570,7 @@ export function tilstand(spil) {
       sejre: s.sejre,
       opgraderinger: s.opgraderinger,
       slagT: rund(s.slagT),
+      slagVarighed: slagTider(spil, s).varighed,
       slagKlar: rund(s.slagKlar),
       undvigT: rund(s.undvigT),
       undvigKlar: rund(s.undvigKlar),

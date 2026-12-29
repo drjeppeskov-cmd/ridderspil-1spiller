@@ -1,7 +1,7 @@
 // Robot-ridderen: når man spiller alene (1 spiller), styres modstanderen af computeren.
 // Den "trykker på knapperne" ligesom en iPad – via haandter() – så den følger præcis de samme regler.
 // Den er lavet til at være til at slå: den tænker kun 4 gange i sekundet og rammer ikke altid sit slag.
-import { haandter, OPGRADERINGER, REGLER, svaerdSpids } from './sim.js';
+import { haandter, OPGRADERINGER, REGLER, svaerdSpids, raekkevidde } from './sim.js';
 
 export const ROBOT_NAVN = 'Robot-ridder';
 
@@ -60,7 +60,7 @@ export function robotTrin(spil, slot, dt, tilfaeldig = Math.random) {
   const afst = Math.abs(d);
   const mod = Math.sign(d) || 1;
   // god afstand: så sværdet går ind på kroppen (ikke bare strejfer)
-  const godAfstand = svaerdSpids(s) - REGLER.strejf + REGLER.kropHalv - 0.35;
+  const godAfstand = spil.todi ? raekkevidde(s) - 0.3 : svaerdSpids(s) - REGLER.strejf + REGLER.kropHalv - 0.35;
 
   let x = 0;
   if (afst > godAfstand + 0.2) x = mod;                 // gå hen mod modstanderen

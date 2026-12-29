@@ -1,5 +1,5 @@
 // Gemmer spillet på iPad'en, så det virker uden internet. Lavet af bygg-1spiller.mjs.
-const VERSION = 'ridderspil-6dc7d907a4b1';
+const VERSION = 'ridderspil-a23f1f2d74e2';
 const FILER = [
   "./",
   "spil2d.js",

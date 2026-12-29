@@ -167,16 +167,6 @@ function klip(kilde, d) {
   c.getContext('2d').drawImage(kilde, d.x, d.y, d.w, d.h, 0, 0, d.w, d.h);
   return c;
 }
-function roedTone(kilde) {
-  const c = lavLaerred(kilde.width, kilde.height);
-  const g = c.getContext('2d');
-  g.drawImage(kilde, 0, 0);
-  g.globalCompositeOperation = 'source-atop';
-  g.fillStyle = 'rgba(255,40,20,0.55)';
-  g.fillRect(0, 0, c.width, c.height);
-  return c;
-}
-
 // Klip en del ud langs en polygon (i tegningens koordinater), eller fjern den fra en del
 function polygonSti(g, punkter, dx, dy) {
   g.beginPath();
@@ -257,7 +247,7 @@ export async function lavFigurer() {
   ]);
   const uden = fjernPapir(tegning);
   const helt = (a) => [{ x: 0, y: 0, w: a.width, h: a.height }];
-  const lav = (d, normal) => ({ ...d, normal, ramt: roedTone(normal) });
+  const lav = (d, normal) => ({ ...d, normal });
   const lavDele = (kilde) => ({
     overkrop: lav(DELE.overkrop, kunBaekken(fjernPolygon(klip(kilde, DELE.overkrop), DELE.overkrop, SVAERD_OMRAADE), DELE.overkrop, BEN)),
     svaerd: lav(SVAERD_DEL, klipPolygon(kilde, SVAERD_DEL, SVAERD_OMRAADE)),
@@ -269,7 +259,7 @@ export async function lavFigurer() {
     const doed = f.hue === null ? doedArk : farvOm(doedArk, f.hue, helt(doedArk));
     return {
       ...lavDele(kilde),
-      angreb: { normal: ark, ramt: roedTone(ark) },
+      angreb: ark,
       doed,
     };
   });
@@ -328,11 +318,11 @@ function aandeBillede(info, v) {
   return v.stille > 0 ? Math.floor(v.stille * info.fps) % info.antal : -1;
 }
 // ---------- skade og hårdt såret ----------
-// Når ridderen lige er blevet ramt, vises video "av". Et nyt slag, han selv begynder på, går forud.
+// Når ridderen lige er blevet ramt, vises video "av". Er han selv i gang med et slag, vises hele slaget.
 // -1 = han er ikke lige blevet ramt.
 function avBillede(info, s) {
   const nr = Math.floor(s.ramtT * info.fps);
-  if (nr >= info.antal || s.undvigT >= 0 || (s.slagT >= 0 && s.slagT < s.ramtT)) return -1;
+  if (nr >= info.antal || s.undvigT >= 0 || s.slagT >= 0) return -1;
   return info.billeder ? info.billeder[nr] : nr;
 }
 // Hårdt såret. x, y: hvor billedet ligger på tegningen. kant: hovedet.
@@ -363,17 +353,17 @@ function lavMaske(billede, polygoner) {
 function lavSaaretHoved(kilde, kant) {
   const xs = kant.map((p) => p[0]), ys = kant.map((p) => p[1]), x = Math.min(...xs), y = Math.min(...ys);
   const normal = klipPolygon(kilde, { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y }, kant);
-  return { x, y, normal, ramt: roedTone(normal) };
+  return { x, y, normal };
 }
 // Det sårede hoved lægges oven på det raske i en video. spor: [x, y, grader] for billedet (fra saaret-hoved.json).
 // Origo er ved ridderens fødder. fod og k: ridderens fødder på tegningen, og hvor meget tegningen skal forstørres.
-function tegnSaaretHoved(ctx, hoved, midt, spor, fod, k, flyt, ramt) {
+function tegnSaaretHoved(ctx, hoved, midt, spor, fod, k, flyt) {
   ctx.save();
   ctx.translate(midt[0] + spor[0], midt[1] + spor[1]);
   ctx.rotate(spor[2] * Math.PI / 180);
   ctx.translate(-midt[0], -midt[1]);
   ctx.scale(k, k);
-  ctx.drawImage(ramt ? hoved.ramt : hoved.normal, hoved.x - fod.x + flyt.x, hoved.y - fod.y + flyt.y);
+  ctx.drawImage(hoved.normal, hoved.x - fod.x + flyt.x, hoved.y - fod.y + flyt.y);
   ctx.restore();
 }
 // Hårdt såret og stille: kroppen hæver og sænker sig om hoften i samme takt som i videoen, hvor han trækker vejret
@@ -434,7 +424,7 @@ function lavBen(kilde, m) {
       const xs = m[navn][del].map((p) => p[0]), ys = m[navn][del].map((p) => p[1]);
       const x = Math.min(...xs), y = Math.min(...ys);
       const normal = klipPolygon(kilde, { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y }, m[navn][del]);
-      ud[navn][del] = { x, y, normal, ramt: roedTone(normal) };
+      ud[navn][del] = { x, y, normal };
     }
   }
   return ud;
@@ -566,17 +556,17 @@ export function stilling(m, v) {
   };
 }
 // ét ben i tegningens koordinater
-function tegnBen(ctx, billeder, b, led, ramt) {
+function tegnBen(ctx, billeder, b, led) {
   const del = (d, fra, til, vinkel) => {
     ctx.save();
     ctx.translate(til.x, til.y);
     ctx.rotate(vinkel);
-    ctx.drawImage(ramt ? d.ramt : d.normal, d.x - fra.x, d.y - fra.y);
+    ctx.drawImage(d.normal, d.x - fra.x, d.y - fra.y);
     ctx.restore();
   };
   del(billeder.laar, b.hofte, b.hofte, led.dLaar);
   // lidt stof bag anklen, så der ikke kommer et hul, når foden vipper
-  ctx.fillStyle = ramt ? '#a4443a' : '#55555a';
+  ctx.fillStyle = '#55555a';
   ctx.beginPath(); ctx.arc(led.ankel.x, led.ankel.y, b.tyk, 0, Math.PI * 2); ctx.fill();
   del(billeder.skinne, b.knae, led.knae, led.dSkinne);
   del(billeder.fod, b.ankel, led.ankel, led.dFod);
@@ -647,14 +637,13 @@ export function tegnRidder(ctx, figurer, s, v, farve) {
   if (s.ridder === 'ny' && figurer.ny) { tegnNyRidder(ctx, figurer, s, v, farve); return; }
   const rask = figurer.riddere[s.slot], dele = s.saaret ? figurer.saaret[s.slot] : rask;
   const har = (id) => s.opgraderinger.includes(id);
-  const ramt = s.ramtT < 0.18;
   const tid = v.gangTid;
   const gaa = v.gaarMaengde;
   const iLuften = s.y > 0.02;
   const avNr = avBillede(figurer.av.info, s);      // lige blevet ramt
   const blink = v.blink;
   const saaretHoved = (spor) => {
-    if (s.saaret) tegnSaaretHoved(ctx, dele.hoved, figurer.hovedSpor.midt.gammel, spor, FOD, 1, SAARET.gammel.flyt, ramt);
+    if (s.saaret) tegnSaaretHoved(ctx, dele.hoved, figurer.hovedSpor.midt.gammel, spor, FOD, 1, SAARET.gammel.flyt);
   };
 
   // Død: video – og så bliver han liggende, indtil næste runde starter
@@ -693,19 +682,19 @@ export function tegnRidder(ctx, figurer, s, v, farve) {
     const led = benLed(BEN.bagest, RIDE);
     ctx.save();
     ctx.translate(-FOD.x, -FOD.y);
-    tegnBen(ctx, dele.ben.bagest, BEN.bagest, led, ramt);
+    tegnBen(ctx, dele.ben.bagest, BEN.bagest, led);
     tegnRustningBen(ctx, har('rustning'), led);
     ctx.restore();
     const nr = aandeBillede(figurer.aande.info, v);       // også på hesten trækker han vejret
     if (nr >= 0) ctx.translate(0, figurer.aande.info.hoved[nr]);
     const av = avNr >= 0 ? figurer.av.spor[avNr][2] * Math.PI / 180 : 0;    // ramt: han vipper bagud i sadlen
-    tegnOverkrop(ctx, dele, ramt, s.slagT, har, farve, av, av > 0.1 ? 1 : blink);
+    tegnOverkrop(ctx, dele, s.slagT, har, farve, av, av > 0.1 ? 1 : blink);
     ctx.restore();
   } else if (avNr >= 0) {
     // Lige blevet ramt: video "av". Udstyret følger med.
     const { info, ark, guld, krop } = figurer.av;
-    tegnArkBillede(ctx, ark[s.slot], { ...info, billeder: null }, avNr, ramt);
-    if (s.saaret) tegnArkBillede(ctx, dele.avSaar, { ...info, billeder: null }, avNr, ramt);
+    tegnArkBillede(ctx, ark[s.slot], { ...info, billeder: null }, avNr);
+    if (s.saaret) tegnArkBillede(ctx, dele.avSaar, { ...info, billeder: null }, avNr);
     saaretHoved(figurer.av.spor[avNr]);
     if (har('svaerd')) tegnArkBillede(ctx, guld, { ...info, billeder: null }, avNr);
     ctx.save();
@@ -718,8 +707,8 @@ export function tegnRidder(ctx, figurer, s, v, farve) {
     // Udstyret bliver på: guldsværd, rustning og skjold følger ridderen i videoen
     const info = figurer.angrebInfo;
     const nr = Math.max(0, Math.min(info.antal - 1, Math.floor(s.slagT / (s.slagVarighed || 0.75) * info.antal)));
-    tegnAngreb(ctx, rask.angreb, info, s.slagT / (s.slagVarighed || 0.75), ramt);
-    if (s.saaret) tegnArkBillede(ctx, dele.slagSaar, info, nr >> 1, ramt);    // to og to billeder i videoen er ens
+    tegnAngreb(ctx, rask.angreb, info, s.slagT / (s.slagVarighed || 0.75));
+    if (s.saaret) tegnArkBillede(ctx, dele.slagSaar, info, nr >> 1);    // to og to billeder i videoen er ens
     saaretHoved(figurer.hovedSpor.gammelSlag[nr]);
     if (har('svaerd')) tegnArkBillede(ctx, info.udstyr.guld, info, nr);
     const krop = info.udstyr.krop[nr];
@@ -733,9 +722,9 @@ export function tegnRidder(ctx, figurer, s, v, farve) {
     const { info, ark } = figurer.aande, nr = aandeBillede(info, v);
     const med = (dy, tegn) => { ctx.save(); ctx.translate(-FOD.x, -FOD.y + dy); tegn(); ctx.restore(); };
     if (har('svaerd')) med(info.svaerd[nr], () => tegnBedreSvaerd(ctx));
-    tegnArkBillede(ctx, ark[s.slot], info, nr, ramt);
+    tegnArkBillede(ctx, ark[s.slot], info, nr);
     if (har('svaerd')) med(info.svaerd[nr], () => tegnGuldParer(ctx));
-    if (!ramt) med(info.hoved[nr], () => tegnBlink(ctx, OEJNE, blink));
+    med(info.hoved[nr], () => tegnBlink(ctx, OEJNE, blink));
     if (har('rustning')) {
       med(0, () => tegnRustningBen(ctx, true, stilling(BEN, {}).ben.bagest));
       med(info.krop[nr], () => tegnRustning(ctx, farve));
@@ -746,12 +735,12 @@ export function tegnRidder(ctx, figurer, s, v, farve) {
     ctx.translate(0, st.ned);
     ctx.save();
     ctx.translate(-FOD.x, -FOD.y);
-    tegnBen(ctx, dele.ben.forrest, BEN.forrest, st.ben.forrest, ramt);
-    tegnBen(ctx, dele.ben.bagest, BEN.bagest, st.ben.bagest, ramt);
+    tegnBen(ctx, dele.ben.forrest, BEN.forrest, st.ben.forrest);
+    tegnBen(ctx, dele.ben.bagest, BEN.bagest, st.ben.bagest);
     tegnRustningBen(ctx, har('rustning'), st.ben.bagest);
     ctx.restore();
     if (s.saaret) traekVejret(ctx, figurer.aande.info, v, DELE.overkrop.led.y - FOD.y, 370);
-    tegnOverkrop(ctx, dele, ramt, s.slagT, har, farve, st.laen, blink);
+    tegnOverkrop(ctx, dele, s.slagT, har, farve, st.laen, blink);
   }
   ctx.restore();
 }
@@ -831,7 +820,7 @@ function farvMedMaske(kilde, hue, maske) {
 }
 function lavNyDele(kilde) {
   const d = { x: 0, y: 0, w: kilde.width, h: NY.overkropBund }, normal = kunBaekken(klip(kilde, d), d, NY.ben);
-  return { overkrop: { normal, ramt: roedTone(normal) }, ben: lavBen(kilde, NY.ben) };
+  return { overkrop: { normal }, ben: lavBen(kilde, NY.ben) };
 }
 function lavNyRidder(raat, info, slagArk, slagInfo) {
   const W = raat.width, H = raat.height;
@@ -864,14 +853,12 @@ function tegnNyUdstyr(ctx, har, farve, slag = false) {
 function tegnNyRidder(ctx, figurer, s, v, farve) {
   const ny = figurer.ny, rask = ny.farver[s.slot], f = s.saaret ? ny.saaret[s.slot] : rask, fod = ny.info.fod;
   const har = (id) => s.opgraderinger.includes(id);
-  const ramt = s.ramtT < 0.18;
-  const hent = (del) => (ramt ? del.ramt : del.normal);
   const tid = v.gangTid, gaa = v.gaarMaengde, iLuften = s.y > 0.02;
   const hoften = (fod.y - NY.hofte) * ny.k;   // hoftens højde over fødderne i tegningens pixels
   const avNr = avBillede(ny.av.info, s);      // lige blevet ramt
   const blink = s.saaret ? 0 : v.blink;
   const saaretHoved = (spor) => {
-    if (s.saaret) tegnSaaretHoved(ctx, f.hoved, figurer.hovedSpor.midt.ny, spor, fod, ny.k, SAARET.ny.flyt, ramt);
+    if (s.saaret) tegnSaaretHoved(ctx, f.hoved, figurer.hovedSpor.midt.ny, spor, fod, ny.k, SAARET.ny.flyt);
   };
 
   // Død: video af den nye ridder – og så bliver han liggende, indtil næste runde starter
@@ -894,8 +881,8 @@ function tegnNyRidder(ctx, figurer, s, v, farve) {
   const overkrop = (vinkel, lukkede = blink) => {
     ctx.save();
     ctx.translate(fod.x, NY.hofte); ctx.rotate(vinkel); ctx.translate(-fod.x, -NY.hofte);
-    ctx.drawImage(hent(f.overkrop), 0, 0);
-    if (!ramt) tegnBlink(ctx, NY.oejne, lukkede);
+    ctx.drawImage(f.overkrop.normal, 0, 0);
+    tegnBlink(ctx, NY.oejne, lukkede);
     if (har('svaerd')) guldklinge();
     tegnNyUdstyr(ctx, har, farve);
     ctx.restore();
@@ -914,7 +901,7 @@ function tegnNyRidder(ctx, figurer, s, v, farve) {
     // rytteren: hans hofte i sadlen
     ctx.translate(0, -(HEST.fod - HEST.sadel.y) + hoften - 10);
     iBilledet();
-    tegnBen(ctx, f.ben.bagest, NY.ben.bagest, benLed(NY.ben.bagest, RIDE), ramt);
+    tegnBen(ctx, f.ben.bagest, NY.ben.bagest, benLed(NY.ben.bagest, RIDE));
     const nr = aandeBillede(ny.aande.info, v);
     if (nr >= 0) ctx.translate(0, ny.aande.info.hoved[nr]);
     const av = avNr >= 0 ? ny.av.spor[avNr][2] * Math.PI / 180 : 0;    // ramt: han vipper bagud i sadlen
@@ -923,8 +910,8 @@ function tegnNyRidder(ctx, figurer, s, v, farve) {
   } else if (avNr >= 0) {
     // Lige blevet ramt: video "av" af den nye ridder
     const { info, ark, guld, krop } = ny.av;
-    tegnArkBillede(ctx, ark[s.slot], info, avNr, ramt);
-    if (s.saaret) tegnArkBillede(ctx, f.avSaar, info, avNr, ramt);
+    tegnArkBillede(ctx, ark[s.slot], info, avNr);
+    if (s.saaret) tegnArkBillede(ctx, f.avSaar, info, avNr);
     saaretHoved(ny.av.spor[avNr]);
     if (har('svaerd')) tegnArkBillede(ctx, guld, info, avNr);
     iBilledet();
@@ -935,8 +922,8 @@ function tegnNyRidder(ctx, figurer, s, v, farve) {
     const info = ny.slagInfo;
     const andel = s.slagT / (s.slagVarighed || 0.75);
     const nr = Math.max(0, Math.min(info.antal - 1, Math.floor(andel * info.antal)));
-    tegnArkBillede(ctx, rask.slag, info, nr, ramt);
-    if (s.saaret) tegnArkBillede(ctx, f.slagSaar, info, nr, ramt);
+    tegnArkBillede(ctx, rask.slag, info, nr);
+    if (s.saaret) tegnArkBillede(ctx, f.slagSaar, info, nr);
     saaretHoved(figurer.hovedSpor.nySlag[info.billeder ? info.billeder[nr] : nr]);
     if (har('svaerd')) tegnArkBillede(ctx, ny.slagGuld, info, nr);
     const krop = ny.krop[info.billeder ? info.billeder[nr] : nr] || { dx: 0, dy: 0 };
@@ -948,18 +935,18 @@ function tegnNyRidder(ctx, figurer, s, v, farve) {
   } else if (v.stille > 0 && !s.saaret) {
     // Han står stille og trækker vejret
     const { info, ark } = ny.aande, nr = aandeBillede(info, v);
-    tegnArkBillede(ctx, ark[s.slot], info, nr, ramt);
+    tegnArkBillede(ctx, ark[s.slot], info, nr);
     iBilledet();
     const med = (dy, tegn) => { ctx.save(); ctx.translate(0, dy); tegn(); ctx.restore(); };
-    if (!ramt) med(info.hoved[nr], () => tegnBlink(ctx, NY.oejne, blink));
+    med(info.hoved[nr], () => tegnBlink(ctx, NY.oejne, blink));
     if (har('svaerd')) med(info.svaerd[nr], guldklinge);
     med(info.krop[nr], () => tegnNyUdstyr(ctx, har, farve));
   } else {
     const st = stilling(NY.ben, v);
     iBilledet();
     ctx.translate(0, st.ned);
-    tegnBen(ctx, f.ben.forrest, NY.ben.forrest, st.ben.forrest, ramt);
-    tegnBen(ctx, f.ben.bagest, NY.ben.bagest, st.ben.bagest, ramt);
+    tegnBen(ctx, f.ben.forrest, NY.ben.forrest, st.ben.forrest);
+    tegnBen(ctx, f.ben.bagest, NY.ben.bagest, st.ben.bagest);
     if (s.saaret) traekVejret(ctx, ny.aande.info, v, NY.hofte, 370);
     overkrop(st.laen);
   }
@@ -1045,13 +1032,12 @@ function lavAngrebUdstyr(ark, info, erTroeje = blaaTroeje) {
 
 // Ét billede fra videoen. andel: 0 = starten af slaget, 1 = slutningen.
 // Ridderen i videoen er skaleret, så han er lige så høj som den tegnede ridder, og står på samme fødder.
-function tegnAngreb(ctx, ark, info, andel, ramt) {
-  tegnArkBillede(ctx, ramt ? ark.ramt : ark.normal, info, Math.floor(andel * info.antal));
+function tegnAngreb(ctx, ark, info, andel) {
+  tegnArkBillede(ctx, ark, info, Math.floor(andel * info.antal));
 }
 
 // Ét billede fra et billedark (fra en video): skaleret, så ridderen er lige så høj som den tegnede,
 // og med fødderne samme sted
-let ramtLaerred = null;
 // Blodet fra et slag. t = sekunder siden slaget; til sidst bliver det sidste billede (pletterne på jorden) stående.
 // (0, 0) er på jorden under ridderen, og blodet flyver mod højre. loeft = hvor højt oppe han blev ramt (i et hop).
 // slags: 'blod', eller 'splat' (når ridderen har under 15 liv)
@@ -1065,30 +1051,18 @@ export function tegnBlod(ctx, figurer, t, loeft = 0, slags = 'blod') {
   ctx.restore();
 }
 
-function tegnArkBillede(ctx, ark, info, i, ramt = false) {
+function tegnArkBillede(ctx, ark, info, i) {
   i = Math.max(0, Math.min(info.antal - 1, i));
   if (info.billeder) i = info.billeder[i];
   const sx = (i % info.kolonner) * info.cw, sy = Math.floor(i / info.kolonner) * info.ch;
   const k = RIDDER_HOEJDE / info.hoejde;
-  let kilde = ark, kx = sx, ky = sy;
-  if (ramt) {
-    // rød tone, når han bliver ramt
-    if (!ramtLaerred || ramtLaerred.width < info.cw || ramtLaerred.height < info.ch) ramtLaerred = lavLaerred(info.cw, info.ch);
-    const g = ramtLaerred.getContext('2d');
-    g.globalCompositeOperation = 'copy';
-    g.drawImage(ark, sx, sy, info.cw, info.ch, 0, 0, info.cw, info.ch);
-    g.globalCompositeOperation = 'source-atop';
-    g.fillStyle = 'rgba(255,40,20,0.55)';
-    g.fillRect(0, 0, info.cw, info.ch);
-    kilde = ramtLaerred; kx = 0; ky = 0;
-  }
   ctx.save();
   ctx.scale(k, k);
-  ctx.drawImage(kilde, kx, ky, info.cw, info.ch, -info.fod.x, -info.fod.y, info.cw, info.ch);
+  ctx.drawImage(ark, sx, sy, info.cw, info.ch, -info.fod.x, -info.fod.y, info.cw, info.ch);
   ctx.restore();
 }
 
-function tegnOverkrop(ctx, dele, ramt, slagT, har, farve, laen = 0, blink = 0) {
+function tegnOverkrop(ctx, dele, slagT, har, farve, laen = 0, blink = 0) {
   const o = dele.overkrop;
   ctx.save();
   ctx.translate(o.led.x - FOD.x, o.led.y - FOD.y);
@@ -1102,11 +1076,11 @@ function tegnOverkrop(ctx, dele, ramt, slagT, har, farve, laen = 0, blink = 0) {
   ctx.rotate(slagSvaerd(slagT));
   ctx.translate(-sv.led.x, -sv.led.y);
   if (har('svaerd')) tegnBedreSvaerd(ctx);
-  ctx.drawImage(ramt ? sv.ramt : sv.normal, sv.x, sv.y);
+  ctx.drawImage(sv.normal, sv.x, sv.y);
   if (har('svaerd')) tegnGuldParer(ctx);
   ctx.restore();
-  ctx.drawImage(ramt ? o.ramt : o.normal, o.x, o.y);
-  if (!ramt) tegnBlink(ctx, OEJNE, blink);
+  ctx.drawImage(o.normal, o.x, o.y);
+  tegnBlink(ctx, OEJNE, blink);
   if (har('rustning')) tegnRustning(ctx, farve);
   if (har('skjold')) tegnSkjold(ctx, farve);
   ctx.restore();

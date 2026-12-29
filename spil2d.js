@@ -192,6 +192,11 @@ function haendelse(h) {
       for (let i = 0; i < 5; i++) gnister.push({ x: p.x, y: 1.3 + p.y, vx: (Math.random() - 0.5) * 4, vy: Math.random() * 3, liv: 0.3, hvid: true });
       break;
     }
+    case 'klang':
+      // sværdene ramte hinanden: de klinger, og gnisterne flyver, men ingen tager skade
+      lyd.spil('klang');
+      for (let i = 0; i < 22; i++) gnister.push({ x: h.x, y: h.y, vx: (Math.random() - 0.5) * 9, vy: Math.random() * 7 - 1, liv: 0.45, hvid: i % 2 === 0 });
+      break;
     case 'ko': break;   // dødslyden kommer, når han falder om (se nedenfor)
     case 'ramt': {
       lyd.spil('ramt');
@@ -621,7 +626,9 @@ function tegn() {
   if (figurer && senest && iSpil) {
     tegnAltBlod(dt, true);    // pletterne på jorden ligger under ridderne
     // Samme billede på begge iPads: rød først, blå ovenpå – men den, der slår, står altid forrest
-    const raekke = senest.spillere[0].slagT >= 0 && senest.spillere[1].slagT < 0 ? [1, 0] : [0, 1];
+    // Den døde ligger altid foran den, der lever.
+    const [a, b] = senest.spillere;
+    const raekke = a.liv <= 0 ? [1, 0] : b.liv <= 0 ? [0, 1] : a.slagT >= 0 && b.slagT < 0 ? [1, 0] : [0, 1];
     for (const slot of raekke) tegnEn(senest.spillere[slot], visning[slot], alder);
     tegnAltBlod(0, false);    // blodet i luften er foran dem
     tegnGnister(dt);
@@ -652,7 +659,7 @@ function tilSkaerm(x, y) {
 
 function tegnEn(s0, v, alder) {
   const frem = (t, max) => (t >= 0 ? Math.min(t + alder, max) : -1);
-  const varighed = senest.slagVarighed || 0.75;
+  const varighed = s0.slagVarighed || 0.75;
   const s = { ...s0, slagT: frem(s0.slagT, varighed), slagVarighed: varighed, undvigT: frem(s0.undvigT, 0.35), ramtT: s0.ramtT + alder };
   const hest = s.opgraderinger.includes('hest');
   const [sx, sy] = tilSkaerm(v.x, v.y);
