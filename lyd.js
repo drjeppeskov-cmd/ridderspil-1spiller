@@ -24,7 +24,9 @@ const BLOD = [
 ];
 // To sværd, der rammer hinanden (fundet af børnene på Pixabay). Klippet, så klangen kommer med det samme.
 const KLANG = 'billeder/svaerdklang.wav';
-const FILER = [KLANG, 'billeder/doedslyd-ny.wav', 'billeder/doedslyd-gammel.wav', ...BLOD.map((b) => b.url)];
+// Braget, når "KÆMP!" kommer frem (også fundet af børnene på Pixabay)
+const BRAG = 'billeder/kaempbrag.wav';
+const FILER = [KLANG, BRAG, 'billeder/doedslyd-ny.wav', 'billeder/doedslyd-gammel.wav', ...BLOD.map((b) => b.url)];
 const hentede = new Map();
 function hentFil(url) {
   if (!hentede.has(url)) {
@@ -108,6 +110,7 @@ export function spil(navn) {
       for (const [f, s] of [[520, 0.25], [1310, 0.15], [2250, 0.08]]) tone('triangle', f, f * 0.97, 0.5, s);
       sus(2000, 4000, 0.08, 0.4);
       break;
+    case 'kaemp':  spilFil(BRAG); break;    // "KÆMP!"
     case 'klang':  spilFil(KLANG); break;   // to sværd, der rammer hinanden
     case 'strejf': // kun spidsen: et lille, lyst klink uden skade
       tone('triangle', 2600, 2500, 0.18, 0.08);

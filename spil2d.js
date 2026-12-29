@@ -219,7 +219,7 @@ function haendelse(h) {
       if (h.fase === 'versus') lyd.spil('tromme');
       if (kaemp && h.fase === 'udgang') kaemp.goerKlar().catch(() => {});
       else if (kaemp && h.fase !== 'kaemp') kaemp.slip();
-      if (h.fase === 'kaemp') { lyd.spil('trompet'); kaempKlang = false; }
+      if (h.fase === 'kaemp') { lyd.spil('kaemp'); kaempKlang = false; }
       break;
   }
 }

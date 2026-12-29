@@ -1,5 +1,5 @@
 // Gemmer spillet på iPad'en, så det virker uden internet. Lavet af bygg-1spiller.mjs.
-const VERSION = 'ridderspil-be951233290a';
+const VERSION = 'ridderspil-8004ef8668ba';
 const FILER = [
   "./",
   "spil2d.js",
@@ -51,6 +51,7 @@ const FILER = [
   "billeder/blodlyd-2.mp3",
   "billeder/blodlyd-3.mp3",
   "billeder/svaerdklang.wav",
+  "billeder/kaempbrag.wav",
   "billeder/kaemp-ark.webp",
   "billeder/kaemp-ark.json",
   "billeder/ikon-1spiller.png",

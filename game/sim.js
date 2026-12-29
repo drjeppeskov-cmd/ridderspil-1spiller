@@ -18,6 +18,8 @@ export const REGLER = {
   hop2d: 1.53,              // så meget højere sidder kroppen på skærmen for hver meter, han hopper
   klingVent: 0.25,          // svinger den anden også, og kommer hans sværd frem inden for så lang tid, mødes sværdene
   klingSkub: 4,             // når sværdene klinger mod hinanden, skubbes begge lidt tilbage
+  langsomUnder: 10,         // Ønske: har ridderen under så mange liv, går han en lille smule langsommere …
+  langsomFart: 0.8,         // … (80 % af farten)
   heleUnder: 13,            // Ønske: har ridderen under så mange liv, heler han …
   heleTid: 3,               // … 1 liv, hver gang der er gået så mange sekunder
   svaerdSpids: 2.2,         // hvor langt foran ridderen sværdspidsen når (målt i videoen)
@@ -95,6 +97,7 @@ function nulstilKrop(slot) {
     slagRamt: false,         // slaget er afgjort (ramt, klinget eller forbi)
     slagStrejf: false,       // sværdet har rørt kroppen, men ikke ordentligt
     heleT: 0,                // sekunder siden han sidst helede
+    saaret: false,           // hårdt såret: sårene bliver der resten af runden, også når han heler
     slagKlar: 0,             // sekunder til man må slå igen
     undvigT: -1,
     undvigRetning: { x: 0, z: 0 },
@@ -122,7 +125,7 @@ export function maxLiv(s) {
   return s.opgraderinger.includes('rustning') ? REGLER.maxLivRustning : REGLER.maxLiv;
 }
 function fart(s) {
-  return REGLER.fart * (s.opgraderinger.includes('hest') ? 1.6 : 1);
+  return REGLER.fart * (s.opgraderinger.includes('hest') ? 1.6 : 1) * (s.liv < REGLER.langsomUnder ? REGLER.langsomFart : 1);
 }
 function skade(s) {
   return s.opgraderinger.includes('svaerd') ? REGLER.skadeSvaerd : REGLER.skade;
@@ -347,6 +350,8 @@ function kampTrin(spil, dt) {
     s.slagKlar = Math.max(0, s.slagKlar - dt);
     s.undvigKlar = Math.max(0, s.undvigKlar - dt);
     s.ramtT += dt;
+
+    if (s.liv <= R.saaretVed) s.saaret = true;
 
     // er han kommet under 13 liv, heler han langsomt
     if (s.liv < R.heleUnder) {
@@ -579,7 +584,7 @@ export function tilstand(spil) {
       undvigT: rund(s.undvigT),
       undvigKlar: rund(s.undvigKlar),
       ramtT: rund(Math.min(s.ramtT, 9)),
-      saaret: s.liv <= REGLER.saaretVed,
+      saaret: s.saaret || s.liv <= REGLER.saaretVed,
       ganger: !!s.ganger,
       robot: !!s.robot,
       ridder: s.ridder,
