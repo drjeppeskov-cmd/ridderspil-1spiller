@@ -186,7 +186,7 @@ let rystelse = 0;
 
 function haendelse(h) {
   switch (h.type) {
-    case 'slag': lyd.spil('slag'); break;
+    case 'slag': visning[h.slot].svingKlar = true; break;   // lyden kommer, når sværdet svinges frem (i tegn)
     case 'undvig': lyd.spil('undvig'); break;
     case 'hop': lyd.spil('hop'); break;
     case 'strejf': {
@@ -203,7 +203,7 @@ function haendelse(h) {
       break;
     case 'ko': break;   // dødslyden kommer, når han falder om (se nedenfor)
     case 'ramt': {
-      lyd.spil('ramt');
+      lyd.spil('rustning');
       const p = visning[h.slot];
       if (h.blod) {
         blod.push({ slot: h.slot, x: p.x, y: p.y, retning: p.retning, t: 0, slags: 'blod' });
@@ -601,6 +601,9 @@ function tegn() {
       v.retning = s.yaw >= 0 ? 1 : -1;
       if (s.ganger) v.gangTid += dt;
       opdaterGang(v, s, dt);
+      // sværdlyden kommer, når man ser sværdet svinge frem i videoen (ikke, hvis slaget blev afbrudt)
+      if (s.slagT < 0) v.svingKlar = false;
+      else if (v.svingKlar && s.slagT + alder >= s.slagRammer - lyd.SVING_FOER) { v.svingKlar = false; lyd.spil('sving'); }
       if (s.undvigT >= 0 && Math.abs(v.vx) > 1) v.undvigRetning = Math.sign(v.vx) * v.retning;
       // død: videoen spiller, og så bliver han liggende, indtil næste runde starter
       const efterRunden = ['rundeSlut', 'opgrader', 'slut'].includes(senest.fase);

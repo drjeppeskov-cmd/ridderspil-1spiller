@@ -580,6 +580,7 @@ export function tilstand(spil) {
       opgraderinger: s.opgraderinger,
       slagT: rund(s.slagT),
       slagVarighed: slagTider(spil, s).varighed,
+      slagRammer: slagTider(spil, s).rammer,      // her er sværdet svunget frem (sekunder inde i slaget)
       slagKlar: rund(s.slagKlar),
       undvigT: rund(s.undvigT),
       undvigKlar: rund(s.undvigKlar),
