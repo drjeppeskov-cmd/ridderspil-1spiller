@@ -1,0 +1,43 @@
+{
+ "kilde": "skyd.mp4 – pilskytten tager en pil og skyder (det grønne er fjernet). Det sidste billede er lavet: pilen er fløjet",
+ "fps": 17,
+ "antal": 28,
+ "billeder": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10,
+  11,
+  12,
+  13,
+  14,
+  15,
+  16,
+  17,
+  18,
+  19,
+  20,
+  21,
+  21,
+  21,
+  22,
+  22,
+  22,
+  22
+ ],
+ "kolonner": 6,
+ "cw": 333,
+ "ch": 489,
+ "fod": {
+  "x": 211.6,
+  "y": 481
+ },
+ "hoejde": 473.7
+}

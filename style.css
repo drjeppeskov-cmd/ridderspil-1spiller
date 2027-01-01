@@ -45,6 +45,13 @@ button {
 .fyld { height: 100%; width: 100%; transition: width 0.2s; }
 #info0 .fyld { background: linear-gradient(#ff8a73, #e8553a); }
 #info1 .fyld { background: linear-gradient(#8fd0ff, #2f8fe0); }
+/* 2D: to bjælker – livet på udstyret (jern) og ridderens eget liv, med tal */
+.passer .bar { position: relative; height: 22px; }
+.bar span { position: absolute; inset: 0 8px; font-size: 14px; line-height: 18px; font-weight: 800; text-shadow: 0 1px 2px #000, 0 0 3px #000; }
+.spillerinfo.hoejre .bar span { transform: scaleX(-1); }
+.bar.jern.skjult { display: none; }
+#info0 .jern .fyld, #info1 .jern .fyld { background: linear-gradient(#dfe5ea, #8b97a3); }
+.passer #givOp, .passer #bMusik { top: max(116px, calc(env(safe-area-inset-top) + 104px)); }
 .sejre { margin-top: 4px; font-size: 18px; letter-spacing: 3px; text-shadow: 0 1px 3px #000a; }
 #runde {
   font-weight: 800; font-size: 22px; padding: 4px 14px; border-radius: 12px;

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="da" data-uden-pc="1" data-udgave="64a8fd">
+<html lang="da" data-uden-pc="1" data-udgave="23e191">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
@@ -19,13 +19,15 @@
   <div id="hud" class="skjult">
     <div class="spillerinfo" id="info0">
       <div class="navn" id="navn0"></div>
-      <div class="bar"><div class="fyld" id="liv0"></div></div>
+      <div class="bar jern" id="udstyrBar0"><div class="fyld" id="udstyr0"></div><span id="udstyrTal0"></span></div>
+      <div class="bar"><div class="fyld" id="liv0"></div><span id="livTal0"></span></div>
       <div class="sejre" id="sejre0"></div>
     </div>
     <div id="runde">Runde 1</div>
     <div class="spillerinfo hoejre" id="info1">
       <div class="navn" id="navn1"></div>
-      <div class="bar"><div class="fyld" id="liv1"></div></div>
+      <div class="bar jern" id="udstyrBar1"><div class="fyld" id="udstyr1"></div><span id="udstyrTal1"></span></div>
+      <div class="bar"><div class="fyld" id="liv1"></div><span id="livTal1"></span></div>
       <div class="sejre" id="sejre1"></div>
     </div>
   </div>
@@ -66,6 +68,7 @@
         <span class="lille-tekst">Vælg din ridder:</span>
         <button class="ridderKnap" data-ridder="gammel"><canvas width="110" height="140"></canvas><span>Den gamle</span></button>
         <button class="ridderKnap" data-ridder="ny"><canvas width="110" height="140"></canvas><span>Den nye</span></button>
+        <button class="ridderKnap" data-ridder="skytte"><canvas width="110" height="140"></canvas><span>Pilskytten</span></button>
       </div>
       <div id="status0" class="status"></div>
       <div id="status1" class="status"></div>

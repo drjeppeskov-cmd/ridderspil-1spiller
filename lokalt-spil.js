@@ -1,7 +1,7 @@
 // 1 spiller uden PC: kampen mod robotten regnes her i browseren i stedet for på PC'en.
 // Den ligner en forbindelse til PC'en (send / onmessage), så resten af spillet ikke kan mærke forskel.
 import { nytSpil, haandter, trin, tilstand } from './game/sim.js';
-import { nyRobot, robotTrin } from './game/robot.js';
+import { nyRobot, robotTrin, robotVaelger } from './game/robot.js';
 
 const DT = 1 / 60;
 
@@ -15,7 +15,7 @@ export function lokalForbindelse() {
     if (robotSlot >= 0 || spil.fase !== 'lobby') return;
     robotSlot = 1 - slot;
     nyRobot(spil, robotSlot);
-    haandter(spil, robotSlot, { t: 'ridder', ridder: Math.random() < 0.5 ? 'ny' : 'gammel' });   // robotten vælger selv
+    robotVaelger(spil, robotSlot);
   }
 
   function modtag(raa) {

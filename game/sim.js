@@ -35,6 +35,13 @@ export const REGLER = {
   undvigPause: 1.5,
   maxLiv: 45,
   maxLivRustning: 60,       // med rustning (1/3 flere liv)
+  // 2D: de 45 liv er delt i ridderens eget liv og livet på hans udstyr. Sværdet tager udstyret først.
+  // Udstyret heler aldrig. Ham selv heler, men først når udstyret er væk.
+  egetLiv2d: 13,
+  udstyr2d: 32,
+  udstyrRustning2d: 15,     // så meget mere udstyr giver opgraderingen "Rustning"
+  skytteLiv: 14,            // Ønske: pilskytten har 14 liv og intet udstyr …
+  skytteRustning: 5,        // … men opgraderingen "Rustning" giver ham lidt (1/3 mere, ligesom ridderne)
   runderForSejr: 3,         // (STANDARD) først til 3 vundne runder
   versusTid: 3,
   udgangTid: 2.5,           // ridderne går ud af borgen
@@ -67,13 +74,35 @@ export const SVAERD_BANE = {
 };
 const LAENGERE = 0.25;       // det bedre sværd når så meget længere
 
-function nySpiller(slot) {
+// ---------- pilskytten (kun 2D) ----------
+// Tiderne er fra video "skyd" (17 billeder i sekundet): efter 24 billeder er buen spændt, og pilen flyver.
+// Pilen flyver i en bue, så afstanden afgør, hvor den rammer. Alt er i meter på tegningen (x frem, y op fra jorden).
+export const SKYD = {
+  slip: 24 / 17,            // her slipper han pilen
+  varighed: 28 / 17,        // så længe varer hele skuddet
+  pause: 1.8,               // så længe er der mindst mellem to skud
+  fra: { x: 1.31, y: 1.735 },   // pilens spids, når buen er spændt (målt i videoen)
+  fart: 16, op: 6.1, tyngde: 18.5,
+  opRider: 2.6, opModRytter: 8.5,   // sidder han selv på hest, sigter han lavere – og højere, når kun den anden rider
+  // Ønske: hovedet (ansigtet under hjelmen) skader 4 på ham selv, hjelmen 3 på udstyret, knæ og albuer 2 på udstyret.
+  // Rammer pilen et andet sted på kroppen, tæller det som knæ og albuer.
+  skade: { hoved: 4, hjelm: 3, krop: 2 },
+  bedre: 1,                 // så meget mere skader hver pil med opgraderingen "Bedre bue"
+  hjelmFra: 2.6, hovedFra: 1.82, top: 3.03,   // højderne på riddernes tegninger (de er næsten ens)
+  rytter: 0.95,             // så meget højere sidder man på hesten
+  skub: 2,                  // en pil skubber mindre end et sværd
+};
+export const RIDDERE = ['gammel', 'ny', 'skytte'];
+const erSkytte = (s) => s.ridder === 'skytte';
+
+function nySpiller(slot, todi) {
   return {
     slot,
+    todi,
     navn: slot === 0 ? 'Rød ridder' : 'Blå ridder',
     forbundet: false,
     klar: false,
-    ridder: 'gammel',        // hvilken ridder man styrer: 'gammel' eller 'ny' (nye ridder) – kun udseendet
+    ridder: 'gammel',        // hvem man styrer: 'gammel', 'ny' (nye ridder) eller 'skytte' (pilskytten, kun 2D)
     opgraderinger: [],
     sejre: 0,
     ...nulstilKrop(slot),
@@ -92,6 +121,7 @@ function nulstilKrop(slot) {
     kx: 0, kz: 0,            // tilbageslag efter at være ramt
     yaw: 0,
     liv: REGLER.maxLiv,
+    udstyr: 0,               // 2D: livet på hans udstyr (3D har kun ét slags liv)
     bevaeg: { x: 0, z: 0 },  // joystick (allerede omregnet til verden af iPad'en)
     slagT: -1,               // sekunder siden slaget startede, -1 = slår ikke
     slagRamt: false,         // slaget er afgjort (ramt, klinget eller forbi)
@@ -116,12 +146,20 @@ export function nytSpil({ todi = false } = {}) {
     rundeVinder: -1,
     vinder: -1,
     opgivet: -1,
-    spillere: [nySpiller(0), nySpiller(1)],
+    spillere: [nySpiller(0, todi), nySpiller(1, todi)],
+    pile: [],                // pile i luften (2D): { slot, x, y, vx, vy, t }
     haendelser: [],          // lyde/effekter til iPads: { type, slot }
   };
 }
 
+// Ridderens eget liv og livet på udstyret (i 3D er det hele ét liv)
+export function maxUdstyr(s) {
+  if (!s.todi) return 0;
+  const rustning = s.opgraderinger.includes('rustning');
+  return erSkytte(s) ? (rustning ? REGLER.skytteRustning : 0) : REGLER.udstyr2d + (rustning ? REGLER.udstyrRustning2d : 0);
+}
 export function maxLiv(s) {
+  if (s.todi) return erSkytte(s) ? REGLER.skytteLiv : REGLER.egetLiv2d;
   return s.opgraderinger.includes('rustning') ? REGLER.maxLivRustning : REGLER.maxLiv;
 }
 function fart(s) {
@@ -149,8 +187,10 @@ function nyRunde(spil) {
   for (const s of spil.spillere) {
     Object.assign(s, nulstilKrop(s.slot));
     s.liv = maxLiv(s);
+    s.udstyr = maxUdstyr(s);
     s.klar = false;
   }
+  spil.pile = [];
   spil.rundeVinder = -1;
   spil.opgivet = -1;
   skiftFase(spil, 'udgang');
@@ -181,14 +221,16 @@ export function haandter(spil, slot, besked) {
     }
     case 'ridder':
       // vælg ridder: kun før kampen (eller mellem kampe)
-      if (spil.fase === 'lobby' || spil.fase === 'slut') s.ridder = besked.ridder === 'ny' ? 'ny' : 'gammel';
+      if (spil.fase === 'lobby' || spil.fase === 'slut') {
+        s.ridder = RIDDERE.includes(besked.ridder) && (spil.todi || besked.ridder !== 'skytte') ? besked.ridder : 'gammel';
+      }
       break;
     case 'slaa':
       if (spil.fase === 'kamp' && s.slagKlar <= 0 && s.undvigT < 0) {
         s.slagT = 0;
         s.slagRamt = false;
         s.slagStrejf = false;
-        s.slagKlar = REGLER.slagPause;
+        s.slagKlar = slagPause(s);
         spil.haendelser.push({ type: 'slag', slot });
       }
       break;
@@ -306,6 +348,7 @@ export function trin(spil, dt) {
       kampTrin(spil, dt);
       return;
     case 'rundeSlut':
+      flytPile(spil, dt, false);   // pile i luften flyver videre, men gør ikke skade
       // Et slag, der var i gang, når runden slutter, bliver gjort færdigt (uden at ramme)
       // – ellers fryser sværdet midt i luften og hakker frem og tilbage
       for (const s of spil.spillere) {
@@ -353,8 +396,8 @@ function kampTrin(spil, dt) {
 
     if (s.liv <= R.saaretVed) s.saaret = true;
 
-    // er han kommet under 13 liv, heler han langsomt
-    if (s.liv < R.heleUnder) {
+    // er han kommet under 13 liv, heler han langsomt – men kun ham selv, og først når udstyret er væk
+    if (s.udstyr <= 0 && s.liv < R.heleUnder) {
       s.heleT += dt;
       if (s.heleT >= R.heleTid) { s.heleT -= R.heleTid; s.liv += 1; }
     } else s.heleT = 0;
@@ -415,7 +458,10 @@ export function udgangTider(spil) {
     : { port: 0, i_alt: REGLER.udgangTid };
 }
 
+function slagPause(s) { return erSkytte(s) ? SKYD.pause : REGLER.slagPause; }
+
 export function slagTider(spil, s) {
+  if (erSkytte(s)) return { varighed: SKYD.varighed, rammer: SKYD.slip };
   if (!spil.todi) return { varighed: REGLER.slagVarighed, rammer: REGLER.slagRammer };
   const bane = svaerdBane(s);
   return { varighed: bane.varighed, rammer: bane.klinger[0][0] / 30 };
@@ -427,7 +473,7 @@ function svaerdBane(s) {
 }
 // Klingen lige nu [x0, y0, x1, y1] set fra ridderen selv, eller null, hvis den ikke er svunget frem
 export function klinge(s) {
-  if (s.slagT < 0) return null;
+  if (s.slagT < 0 || erSkytte(s)) return null;
   const billede = Math.floor(s.slagT * 30 + 1e-6);
   const k = svaerdBane(s).klinger.find(([fra, til]) => billede >= fra && billede < til);
   if (!k) return null;
@@ -436,6 +482,7 @@ export function klinge(s) {
 }
 // Så langt væk kan modstanderen stå og stadig blive ramt ordentligt (robotten bruger det)
 export function raekkevidde(s) {
+  if (erSkytte(s)) return s.opgraderinger.includes('hest') ? 11 : 14;
   const bane = svaerdBane(s), mere = s.opgraderinger.includes('svaerd') ? LAENGERE : 0;
   return Math.max(...bane.klinger.map((k) => k[4])) + mere - REGLER.dybde + REGLER.krop2d.foran;
 }
@@ -468,7 +515,7 @@ function svaerdeneMoedes(a, b) {
 }
 // Svinger han også, og er hans sværd lige ved at komme frem?
 function svaerdPaaVej(m) {
-  if (m.slagT < 0 || m.slagRamt) return false;
+  if (m.slagT < 0 || m.slagRamt || erSkytte(m)) return false;
   const om = svaerdBane(m).klinger[0][0] / 30 - m.slagT;
   return om > 0 && om <= REGLER.klingVent;
 }
@@ -488,6 +535,11 @@ function slag2d(spil, dt) {
 
   for (const s of spil.spillere) {
     if (s.slagT < 0) continue;
+    if (erSkytte(s)) {
+      if (!s.slagRamt && s.slagT >= SKYD.slip) { s.slagRamt = true; skydPil(spil, s); }
+      if (s.slagT >= SKYD.varighed) s.slagT = -1;
+      continue;
+    }
     const m = spil.spillere[1 - s.slot], bane = svaerdBane(s);
     if (!s.slagRamt) {
       const dybde = dybdePaaKroppen(s, m);
@@ -503,17 +555,79 @@ function slag2d(spil, dt) {
     }
     if (s.slagT >= bane.varighed) s.slagT = -1;
   }
+  flytPile(spil, dt, true);
+}
+
+// ---------- pile ----------
+function skydPil(spil, s) {
+  const m = spil.spillere[1 - s.slot], ret = Math.sign(m.x - s.x) || (s.yaw >= 0 ? 1 : -1);
+  const hest = s.opgraderinger.includes('hest'), mHest = m.opgraderinger.includes('hest');
+  const op = s.y * REGLER.hop2d + (hest ? SKYD.rytter : 0);
+  spil.pile.push({
+    slot: s.slot, t: 0, bedre: s.opgraderinger.includes('svaerd'),
+    fraX: s.x,               // står modstanderen helt tæt på, rammer pilen ham, idet den slippes
+    x: s.x + ret * SKYD.fra.x, y: SKYD.fra.y + op, vx: ret * SKYD.fart,
+    vy: hest === mHest ? SKYD.op : hest ? SKYD.opRider : SKYD.opModRytter,
+  });
+  spil.haendelser.push({ type: 'skud', slot: s.slot });
+}
+// Hvor rammer pilen ham, når den er så højt oppe? null = over hovedet på ham
+export function pilRammer(m, y) {
+  const hest = m.opgraderinger.includes('hest');
+  const h = y - m.y * REGLER.hop2d - (hest ? SKYD.rytter : 0);   // højden over hans fødder
+  if (h > SKYD.top || h < (hest ? -SKYD.rytter : 0)) return null;
+  return h >= SKYD.hjelmFra ? 'hjelm' : h >= SKYD.hovedFra ? 'hoved' : 'krop';
+}
+function flytPile(spil, dt, kanRamme) {
+  const K = REGLER.krop2d;
+  spil.pile = spil.pile.filter((p) => {
+    const x0 = p.fraX ?? p.x, y0 = p.y, ret = Math.sign(p.vx);
+    p.fraX = undefined;
+    p.t += dt;
+    p.x += p.vx * dt;
+    p.y += p.vy * dt - SKYD.tyngde * dt * dt / 2;
+    p.vy -= SKYD.tyngde * dt;
+    const m = spil.spillere[1 - p.slot];
+    if (kanRamme && spil.fase === 'kamp' && m.undvigT < 0) {
+      const a = (x0 - m.x) * ret, b = (p.x - m.x) * ret;         // pilespidsen før og nu, set fra ham
+      if (b >= -K.foran && a <= K.bagved) {
+        const andel = Math.max(0, Math.min(1, (-K.foran - a) / (b - a)));
+        const hvor = pilRammer(m, y0 + (p.y - y0) * andel);
+        if (hvor) {
+          tagSkade(spil, m, SKYD.skade[hvor] + (p.bedre ? SKYD.bedre : 0), { hvor, kunEget: hvor === 'hoved' });
+          m.kx = ret * SKYD.skub;
+          if (m.liv <= 0) afslutRunde(spil, p.slot);
+          return false;
+        }
+      }
+    }
+    if (p.y > 0) return true;
+    spil.haendelser.push({ type: 'pilJord', slot: p.slot, x: p.x, ret, bedre: p.bedre });   // forbi: den sidder i græsset
+    return false;
+  });
+}
+
+// Han mister liv. hvor: 'svaerd', eller hvor pilen ramte. Udstyret tager skaden først (kunEget: kun hans eget liv).
+function tagSkade(spil, m, dmg, { hvor = 'svaerd', kunEget = false } = {}) {
+  if (m.opgraderinger.includes('skjold')) dmg = Math.round(dmg * 2 / 3);
+  const paaUdstyr = kunEget ? 0 : Math.min(m.udstyr, dmg), paaHam = Math.min(m.liv, dmg - paaUdstyr);
+  m.udstyr -= paaUdstyr;
+  m.liv -= paaHam;
+  m.ramtT = 0;
+  const liv = m.liv + m.udstyr, halvt = (maxLiv(m) + maxUdstyr(m)) * REGLER.blodVed;
+  spil.haendelser.push({
+    type: 'ramt', slot: m.slot, skade: dmg, hvor,
+    jern: !erSkytte(m) && hvor !== 'hoved',                       // pilskytten har ikke jern på, så der klinger det ikke
+    blod: liv <= halvt || erSkytte(m) || (spil.todi && paaHam > 0),
+    splat: liv < REGLER.splatVed || (spil.todi && m.liv <= REGLER.saaretVed),
+  });
 }
 
 function giveSkade(spil, s, m) {
-  let dmg = skade(s);
-  if (m.opgraderinger.includes('skjold')) dmg = Math.round(dmg * 2 / 3);
-  m.liv = Math.max(0, m.liv - dmg);
-  m.ramtT = 0;
+  tagSkade(spil, m, skade(s));
   const afst = Math.hypot(m.x - s.x, m.z - s.z) || 1;
   m.kx = ((m.x - s.x) / afst) * 6;
   m.kz = ((m.z - s.z) / afst) * 6;
-  spil.haendelser.push({ type: 'ramt', slot: m.slot, skade: dmg, blod: m.liv <= maxLiv(m) * REGLER.blodVed, splat: m.liv < REGLER.splatVed });
 }
 
 // ---------- slag i 3D ----------
@@ -567,6 +681,9 @@ export function tilstand(spil) {
     opgivet: spil.opgivet,
     runderForSejr: REGLER.runderForSejr,
     portTid: udgangTider(spil).port,
+    // pilene: højden er i hop-meter ligesom riddernes y, så iPad'en kan tegne dem samme sted
+    pile: spil.pile.map((p) => ({ slot: p.slot, x: rund(p.x), y: rund(p.y / REGLER.hop2d), vx: p.vx, vy: rund(p.vy / REGLER.hop2d), t: rund(p.t), bedre: p.bedre })),
+    pilTyngde: SKYD.tyngde / REGLER.hop2d,
     spillere: spil.spillere.map((s) => ({
       slot: s.slot,
       navn: s.navn,
@@ -576,12 +693,15 @@ export function tilstand(spil) {
       yaw: rund(s.yaw),
       liv: s.liv,
       maxLiv: maxLiv(s),
+      udstyr: s.udstyr,
+      maxUdstyr: maxUdstyr(s),
       sejre: s.sejre,
       opgraderinger: s.opgraderinger,
       slagT: rund(s.slagT),
       slagVarighed: slagTider(spil, s).varighed,
       slagRammer: slagTider(spil, s).rammer,      // her er sværdet svunget frem (sekunder inde i slaget)
       slagKlar: rund(s.slagKlar),
+      slagPause: slagPause(s),
       undvigT: rund(s.undvigT),
       undvigKlar: rund(s.undvigKlar),
       ramtT: rund(Math.min(s.ramtT, 9)),

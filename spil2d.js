@@ -1,7 +1,7 @@
 // 2D-udgaven af ridderspillet: egen baggrund og ridder, set helt fra siden.
 // Skærme, knapper og forbindelse er de samme som i 3D-udgaven (spil.js) – kun tegningen er anderledes.
 // Kører i sit eget "rum" på serveren (/ws2d), så 2D og 3D ikke blander sig.
-import { lavFigurer, hentKaemp, tegnKaemp, tegnRidder, tegnHug, tegnBlod, blodPaaJorden, tegnBaggrund as tegnBaggrundsBillede, FARVER, RIDDER_HOEJDE, HEST_HOEJDE, BAGGRUND } from './tegning2d.js';
+import { lavFigurer, hentKaemp, tegnKaemp, tegnRidder, tegnHug, tegnBlod, blodPaaJorden, tegnPil, goerSkytteKlar, tegnBaggrund as tegnBaggrundsBillede, FARVER, RIDDER_HOEJDE, HEST_HOEJDE, BAGGRUND } from './tegning2d.js';
 import * as lyd from './lyd.js';
 import * as musik from './musik.js';
 import { lokalForbindelse } from './lokalt-spil.js';
@@ -39,6 +39,14 @@ const OPGRADERINGER = [
   { id: 'rustning', ikon: '🦺', titel: 'Rustning',    tekst: 'Flere liv' },
   { id: 'hest',     ikon: '🐴', titel: 'Hest',        tekst: 'Meget hurtigere' },
 ];
+
+// Pilskytten har en bue i stedet for et sværd
+const SKYTTE_KORT = {
+  svaerd: { ikon: '🏹', titel: 'Bedre bue', tekst: 'Pilene skader 1 mere' },
+  rustning: { ikon: '🦺', titel: 'Rustning', tekst: 'Lidt udstyr (5 liv)' },
+};
+const kortTil = (o, s) => ({ ...o, ...(s && s.ridder === 'skytte' ? SKYTTE_KORT[o.id] : null) });
+const RIDDER_NAVN = { gammel: 'den gamle', ny: 'den nye', skytte: 'pilskytten' };
 
 // ---------- lærred ----------
 const laerred = $('laerred');
@@ -181,12 +189,15 @@ function modtag(b) {
 
 // ---------- lyde og gnister ----------
 const gnister = [];
+const jordPile = [];          // pile, der ramte forbi og sidder i græsset resten af runden
 const blod = [];              // blodet fra slagene i denne runde – det bliver liggende, til en ny runde starter
 let rystelse = 0;
 
 function haendelse(h) {
   switch (h.type) {
-    case 'slag': visning[h.slot].svingKlar = true; break;   // lyden kommer, når sværdet svinges frem (i tegn)
+    case 'slag': visning[h.slot].svingKlar = senest.spillere[h.slot].ridder !== 'skytte'; break;   // lyden kommer, når sværdet svinges frem (i tegn)
+    case 'skud': lyd.spil('skud'); break;                   // pilskytten slipper pilen
+    case 'pilJord': lyd.spil('pilJord'); jordPile.push(h); break;
     case 'undvig': lyd.spil('undvig'); break;
     case 'hop': lyd.spil('hop'); break;
     case 'strejf': {
@@ -203,7 +214,7 @@ function haendelse(h) {
       break;
     case 'ko': break;   // dødslyden kommer, når han falder om (se nedenfor)
     case 'ramt': {
-      lyd.spil('rustning');
+      if (h.jern) lyd.spil('rustning');   // kun når det rammer jern – ikke ansigtet og ikke pilskytten
       const p = visning[h.slot];
       if (h.blod) {
         blod.push({ slot: h.slot, x: p.x, y: p.y, retning: p.retning, t: 0, slags: 'blod' });
@@ -217,6 +228,7 @@ function haendelse(h) {
     }
     case 'fase':
       if (h.fase === 'versus') lyd.spil('tromme');
+      if (figurer && (h.fase === 'versus' || h.fase === 'udgang')) for (const s of senest.spillere) goerSkytteKlar(figurer, s);
       if (kaemp && h.fase === 'udgang') kaemp.goerKlar().catch(() => {});
       else if (kaemp && h.fase !== 'kaemp') kaemp.slip();
       if (h.fase === 'kaemp') { lyd.spil('kaemp'); kaempKlang = false; }
@@ -262,7 +274,7 @@ function opdaterSkaerme(b) {
       el.style.color = FARVER[s.slot].css;
       el.textContent = !s.forbundet
         ? `${s.slot === 0 ? 'Rød' : 'Blå'}: venter på en spiller…`
-        : `${s.robot ? '🤖 ' : ''}${s.navn} (${s.ridder === 'ny' ? 'den nye' : 'den gamle'}): ${s.klar ? 'klar ✔' : 'gør sig klar…'}`;
+        : `${s.robot ? '🤖 ' : ''}${s.navn} (${RIDDER_NAVN[s.ridder]}): ${s.klar ? 'klar ✔' : 'gør sig klar…'}`;
     }
     visRidderValg(mig);
     $('bModRobot').classList.toggle('skjult', !(f === 'lobby' && !anden.forbundet));
@@ -279,7 +291,12 @@ function opdaterSkaerme(b) {
   // HUD
   for (const s of b.spillere) {
     $('navn' + s.slot).textContent = s.navn + (s.forbundet ? '' : ' (væk)');
+    // to bjælker: livet på udstyret (pilskytten har ikke noget) og ridderens eget liv
     $('liv' + s.slot).style.width = `${Math.max(0, (s.liv / s.maxLiv) * 100)}%`;
+    $('livTal' + s.slot).textContent = `❤️ ${s.liv}`;
+    $('udstyrBar' + s.slot).classList.toggle('skjult', !s.maxUdstyr);
+    $('udstyr' + s.slot).style.width = `${s.maxUdstyr ? (s.udstyr / s.maxUdstyr) * 100 : 0}%`;
+    $('udstyrTal' + s.slot).textContent = `🛡️ ${s.udstyr}`;
     $('sejre' + s.slot).textContent = '★'.repeat(s.sejre) + '☆'.repeat(Math.max(0, b.runderForSejr - s.sejre));
   }
   $('runde').textContent = `Runde ${b.runde}`;
@@ -298,13 +315,17 @@ function opdaterSkaerme(b) {
   $('besked').classList.toggle('lille', lille);
   $('besked').style.color = f === 'rundeSlut' ? FARVER[b.rundeVinder].css : '#fff';
 
+  // pilskytten skyder i stedet for at slå
+  const knapTekst = mig && mig.ridder === 'skytte' ? '<span>🏹</span>Skyd' : '<span>⚔️</span>Slå';
+  if ($('bSlaa').dataset.tekst !== knapTekst) { $('bSlaa').dataset.tekst = knapTekst; $('bSlaa').innerHTML = knapTekst; }
+
   // opgraderinger
   if (f === 'opgrader' && mig) {
-    if (forrigeFase !== 'opgrader' || $('kort').childElementCount === 0) bygKort();
+    if (forrigeFase !== 'opgrader' || $('kort').childElementCount === 0) bygKort(mig);
     for (const k of $('kort').children) {
       const har = mig.opgraderinger.includes(k.dataset.id);
       k.disabled = har || mig.klar;
-      k.querySelector('.tekst').textContent = har ? 'Den har du!' : OPGRADERINGER.find((o) => o.id === k.dataset.id).tekst;
+      k.querySelector('.tekst').textContent = har ? 'Den har du!' : kortTil(OPGRADERINGER.find((o) => o.id === k.dataset.id), mig).tekst;
     }
     $('opgraderVent').textContent = mig.klar ? `Venter på at ${anden.navn} vælger…` : `${mig.navn}, hvad vil du have?`;
   } else {
@@ -331,9 +352,9 @@ function opdaterSkaerme(b) {
   forrigeFase = f;
 }
 
-function bygKort() {
+function bygKort(mig) {
   $('kort').innerHTML = '';
-  for (const o of OPGRADERINGER) {
+  for (const o of OPGRADERINGER.map((x) => kortTil(x, mig))) {
     const k = document.createElement('button');
     k.className = 'kort';
     k.dataset.id = o.id;
@@ -370,7 +391,7 @@ navnFelt.addEventListener('keydown', (e) => { if (e.key === 'Enter') deltag(fals
 function visMusikKnap() { $('bMusik').textContent = musik.erTaendt() ? '🎵' : '🔇'; }
 $('bMusik').addEventListener('click', () => { lyd.laasOp(); musik.saetTaendt(!musik.erTaendt()); visMusikKnap(); });
 visMusikKnap();
-// Vælg ridder: den gamle eller nye ridder
+// Vælg ridder: den gamle, nye ridder eller hans pilskytte
 let tegnetValg = '';
 function visRidderValg(mig) {
   for (const knap of document.querySelectorAll('.ridderKnap')) knap.classList.toggle('valgt', knap.dataset.ridder === mig.ridder);
@@ -611,7 +632,7 @@ function tegn() {
       const forKo = v.ko;
       v.ko = efterRunden && s.liv <= 0 && (v.ko > 0 || v.y < 0.02) ? v.ko + dt : 0;
       // dødslyden fra videoer: én til hver ridder
-      if (forKo === 0 && v.ko > 0) lyd.spilFil(s.ridder === 'ny' ? 'billeder/doedslyd-ny.wav' : 'billeder/doedslyd-gammel.wav');
+      if (forKo === 0 && v.ko > 0) lyd.spilFil(`billeder/doedslyd-${s.ridder}.wav`);
     }
     opdaterKnapNedtaelling(alder);
     if (mitSlot >= 0 && senest.fase === 'kamp') sendBevaegelse(nu);
@@ -630,14 +651,16 @@ function tegn() {
   tegnBaggrund();
 
   const iSpil = senest && senest.fase !== 'lobby' && senest.fase !== 'versus';
-  if (!iSpil || senest.fase === 'udgang') blod.length = 0;   // ny runde: rent græs
+  if (!iSpil || senest.fase === 'udgang') { blod.length = 0; jordPile.length = 0; }   // ny runde: rent græs
   if (figurer && senest && iSpil) {
     tegnAltBlod(dt, true);    // pletterne på jorden ligger under ridderne
+    tegnJordPile();
     // Samme billede på begge iPads: rød først, blå ovenpå – men den, der slår, står altid forrest
     // Den døde ligger altid foran den, der lever.
     const [a, b] = senest.spillere;
     const raekke = a.liv <= 0 ? [1, 0] : b.liv <= 0 ? [0, 1] : a.slagT >= 0 && b.slagT < 0 ? [1, 0] : [0, 1];
     for (const slot of raekke) tegnEn(senest.spillere[slot], visning[slot], alder);
+    tegnPile(alder);
     tegnAltBlod(0, false);    // blodet i luften er foran dem
     tegnGnister(dt);
   }
@@ -722,7 +745,7 @@ function tegnEn(s0, v, alder) {
   ctx.save();
   ctx.translate(sx, sy);
   ctx.scale(v.retning * k, k);
-  if (hest) tegnHug(ctx, s.slagT, s.opgraderinger.includes('svaerd'), hest); // til fods: videoen viser selv hugget
+  if (hest && s.ridder !== 'skytte') tegnHug(ctx, s.slagT, s.opgraderinger.includes('svaerd'), hest); // til fods: videoen viser selv hugget
   ctx.restore();
 
   // navn over hovedet
@@ -820,6 +843,35 @@ function tegnAltBlod(dt, paaJorden) {
   }
 }
 
+// Pilene i luften: de følger samme bue som på PC'en (alder = sekunder siden sidste besked)
+function tegnPile(alder) {
+  const k = (PORT_HOEJDE / RIDDER_HOEJDE) * Z, g = senest.pilTyngde;
+  for (const p of senest.pile || []) {
+    const [x, y] = tilSkaerm(p.x + p.vx * alder, p.y + p.vy * alder - g * alder * alder / 2);
+    const vy = p.vy - g * alder, retning = Math.sign(p.vx);
+    // buen holdes vandret, så pilen retter sig ind i buen lige efter, at den er sluppet
+    const vinkel = Math.atan2(vy * OP_PR_METER, Math.abs(p.vx) * BG.pxPrMeter) * Math.min(1, (p.t + alder) / 0.1);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(-retning * k, k);
+    tegnPil(ctx, figurer, vinkel, p.bedre);
+    ctx.restore();
+  }
+}
+// Pile, der ramte forbi, sidder skråt i græsset med spidsen nede i jorden
+function tegnJordPile() {
+  const k = (PORT_HOEJDE / RIDDER_HOEJDE) * Z;
+  for (const p of jordPile) {
+    const [x, y] = tilSkaerm(p.x, 0);
+    ctx.save();
+    ctx.beginPath(); ctx.rect(x - 400 * k, y - 400 * k, 800 * k, 400 * k); ctx.clip();
+    ctx.translate(x, y + 26 * k);
+    ctx.scale(-p.ret * k, k);
+    tegnPil(ctx, figurer, -0.62, p.bedre);
+    ctx.restore();
+  }
+}
+
 function tegnGnister(dt) {
   ctx.save();
   ctx.fillStyle = '#ffe066';
@@ -840,7 +892,7 @@ function tegnGnister(dt) {
 function opdaterKnapNedtaelling(alder) {
   if (mitSlot < 0) return;
   const s = senest.spillere[mitSlot];
-  $('bSlaa').style.setProperty('--cd', Math.max(0, (s.slagKlar - alder) / 1.0).toFixed(3));
+  $('bSlaa').style.setProperty('--cd', Math.max(0, (s.slagKlar - alder) / (s.slagPause || 1)).toFixed(3));
   $('bUndvig').style.setProperty('--cd', Math.max(0, (s.undvigKlar - alder) / 1.5).toFixed(3));
 }
 

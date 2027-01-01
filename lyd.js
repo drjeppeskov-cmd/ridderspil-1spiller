@@ -29,7 +29,7 @@ const BRAG = 'billeder/kaempbrag.wav';
 // Sværdet, der svinges, og sværdet, der rammer rustningen (også lyde fra Pixabay). Kun i 2D.
 const SVING = 'billeder/svaerdsving.wav', RUSTNING = 'billeder/rustningslyd.wav';
 export const SVING_FOER = 0.05;   // susen er kraftigst så længe efter, at lyden begynder
-const FILER = [KLANG, BRAG, SVING, RUSTNING, 'billeder/doedslyd-ny.wav', 'billeder/doedslyd-gammel.wav', ...BLOD.map((b) => b.url)];
+const FILER = [KLANG, BRAG, SVING, RUSTNING, 'billeder/doedslyd-ny.wav', 'billeder/doedslyd-gammel.wav', 'billeder/doedslyd-skytte.wav', ...BLOD.map((b) => b.url)];
 const hentede = new Map();
 function hentFil(url) {
   if (!hentede.has(url)) {
@@ -117,6 +117,14 @@ export function spil(navn) {
     case 'rustning': spilFil(RUSTNING); break;
     case 'kaemp':  spilFil(BRAG); break;    // "KÆMP!"
     case 'klang':  spilFil(KLANG); break;   // to sværd, der rammer hinanden
+    case 'skud':     // buestrengen, og pilen, der suser af sted
+      tone('triangle', 190, 90, 0.16, 0.5);
+      tone('sawtooth', 380, 150, 0.07, 0.12);
+      sus(1800, 700, 0.28, 0.45);
+      break;
+    case 'pilJord':  // pilen sætter sig i græsset
+      tone('sine', 170, 70, 0.09, 0.35);
+      break;
     case 'strejf': // kun spidsen: et lille, lyst klink uden skade
       tone('triangle', 2600, 2500, 0.18, 0.08);
       tone('triangle', 3900, 3800, 0.12, 0.04);

@@ -228,7 +228,7 @@ export function tegnKaemp(ctx, kaemp, t, W, H) {
 export async function lavFigurer() {
   const [tegning, skarp, baggrundArk, baggrundInfo, angrebArk, angrebInfo, doedArk, doedInfo, nyBillede, nyInfo, nySlagArk, nySlagInfo, nyDoedArk, nyDoedInfo, nyDoedFjer, blodArk, blodInfo, aandeArk, aandeInfo, nyAandeArk, nyAandeInfo,
     avArk, avInfo, nyAvArk, nyAvInfo, splatArk, splatInfo, saaretBillede, nySaaretBillede, hovedSpor,
-    slagSaar, avSaar, nySlagSaar, nyAvSaar] = await Promise.all([
+    slagSaar, avSaar, nySlagSaar, nyAvSaar, skBillede, skInfo, skSkydArk, skSkydInfo, skDoedArk, skDoedInfo, skPil] = await Promise.all([
     hentBillede('billeder/ridder-og-hest.jpg'),
     // skarpe billede af borgene med træerne – bruges, når portens video er færdig
     hentBillede('billeder/IMG_3575.JPG'),
@@ -277,6 +277,14 @@ export async function lavFigurer() {
     hentBillede('billeder/ridder-av-saaret.png'),
     hentBillede('billeder/ridder-ny-slag-saaret.png'),
     hentBillede('billeder/ridder-ny-av-saaret.png'),
+    // pilskytte: tegningen og videoerne "skyd" og "skyderens død"
+    hentBillede('billeder/skytte.png'),
+    fetch('billeder/skytte.json').then((r) => r.json()),
+    hentBillede('billeder/skytte-skyd.png'),
+    fetch('billeder/skytte-skyd.json').then((r) => r.json()),
+    hentBillede('billeder/skytte-fald.png'),
+    fetch('billeder/skytte-fald.json').then((r) => r.json()),
+    hentBillede('billeder/skytte-pil.png'),
   ]);
   const uden = fjernPapir(tegning);
   const helt = (a) => [{ x: 0, y: 0, w: a.width, h: a.height }];
@@ -326,7 +334,8 @@ export async function lavFigurer() {
     : farvRoedOm(nyAandeArk, BLAA_HUE, iHvertBillede(nyAandeInfo, [NY.fjer, NY.troeje], nyInfo.fod, nyInfo.hoejde)))) };
   const aande = { info: aandeInfo, ark: FARVER.map((f) => (f.hue === null ? aandeArk
     : farvOm(aandeArk, f.hue, iHvertBillede(aandeInfo, FARVE_OMRAADER, FOD, RIDDER_HOEJDE)))) };
-  return { riddere, saaret, av, hovedSpor, hest, aande, baggrund, angrebInfo, doedInfo, ny,
+  const skytte = lavSkytte(skBillede, skInfo, { ark: skSkydArk, info: skSkydInfo }, { ark: skDoedArk, info: skDoedInfo }, skPil);
+  return { riddere, saaret, av, hovedSpor, hest, aande, baggrund, angrebInfo, doedInfo, ny, skytte,
     blod: { ark: blodArk, info: blodInfo }, splat: { ark: splatArk, info: splatInfo }, skygge: lavSkygge(skarp) };
 }
 
@@ -668,6 +677,7 @@ function slagSvaerd(t) {
 
 export function tegnRidder(ctx, figurer, s, v, farve) {
   if (s.ridder === 'ny' && figurer.ny) { tegnNyRidder(ctx, figurer, s, v, farve); return; }
+  if (s.ridder === 'skytte') { tegnSkytte(ctx, figurer, s, v, farve); return; }
   const rask = figurer.riddere[s.slot], dele = s.saaret ? figurer.saaret[s.slot] : rask;
   const har = (id) => s.opgraderinger.includes(id);
   const tid = v.gangTid;
@@ -983,6 +993,173 @@ function tegnNyRidder(ctx, figurer, s, v, farve) {
     if (s.saaret) traekVejret(ctx, ny.aande.info, v, NY.hofte, 370);
     overkrop(st.laen);
   }
+  ctx.restore();
+}
+
+// ---------- pilskytte ----------
+// billeder/skytte.png har to felter: det første billede i videoen "skyd" (overkroppen tages herfra) og det sidste,
+// hvor buen er løftet, så benene er helt fri. Alle mål er pixels i ét felt. Han er blå; på det røde hold bliver hat og trøje røde.
+export const SKYTTE = {
+  hofte: 432, baelte: 417,
+  ben: {
+    bund: 606, talje: 417, loeft: 27,
+    baekken: [[127, 412], [197, 412], [194, 432], [185, 444], [170, 449], [154, 446], [136, 441], [127, 428]],
+    forrest: {
+      hofte: { x: 146, y: 430 }, knae: { x: 90, y: 485 }, ankel: { x: 104, y: 575 }, tyk: 15,
+      saal: [[56, 603], [85, 606], [125, 597]],
+      laar: [[127, 413], [165, 413], [167, 438], [152, 444], [140, 451], [128, 463], [117, 477], [110, 488], [107, 497], [100, 504], [90, 506], [80, 503], [73, 495], [72, 478], [79, 462], [92, 450], [107, 440], [119, 430], [125, 420]],
+      skinne: [[75, 473], [84, 467], [96, 467], [106, 473], [110, 484], [109, 492], [108, 515], [112, 540], [119, 560], [124, 580], [87, 580], [82, 560], [76, 535], [74, 510], [72, 492], [72, 482]],
+      fod: [[88, 574], [104, 572], [122, 573], [124, 587], [129, 598], [125, 603], [85, 611], [51, 609], [51, 600], [63, 588], [75, 579]],
+    },
+    bagest: {
+      hofte: { x: 177, y: 430 }, knae: { x: 166, y: 500 }, ankel: { x: 188, y: 570 }, tyk: 18,
+      saal: [[134, 602], [170, 606], [213, 594]],
+      laar: [[148, 413], [198, 413], [196, 440], [192, 470], [190, 500], [187, 510], [179, 519], [167, 522], [154, 518], [147, 510], [144, 500], [149, 480], [154, 460], [156, 446], [150, 440]],
+      skinne: [[148, 488], [157, 480], [173, 479], [184, 485], [190, 497], [188, 515], [194, 535], [203, 555], [210, 575], [169, 577], [158, 555], [150, 535], [146, 515], [144, 498]],
+      fod: [[166, 571], [187, 568], [209, 569], [212, 582], [217, 595], [211, 600], [170, 609], [131, 608], [129, 598], [139, 585], [152, 577]],
+    },
+  },
+  // under bæltet hører kun hånden og buen til overkroppen
+  haandOgBue: [[0, 416], [0, 455], [88, 452], [98, 436], [104, 441], [110, 446], [112, 453], [116, 456], [118, 464], [124, 466], [126, 471], [129, 477], [137, 480],
+    [143, 470], [149, 464], [166, 463], [188, 459], [207, 447], [252, 428], [252, 416]],
+  oejne: {
+    farve: ['#4a3a34', '#f3d9c4'], streg: 3,
+    kanter: [
+      [[60, 116], [66, 111], [74, 110], [82, 113], [91, 121], [86, 125], [74, 129], [64, 127], [59, 121]],
+      [[125, 121], [132, 112], [142, 109], [152, 112], [164, 120], [155, 125], [143, 127], [132, 127]],
+    ],
+  },
+  skjold: { x: 162, y: 335, s: 0.42 },
+  rustning: {
+    skulder: [[184, 262, 32]],
+    baelte: { x: 124, y: 398, w: 74, h: 26, r: 7 }, maerke: { x: 150, y: 401, w: 20, h: 20 }, streg: 3,
+  },
+  pil: { k: 740 / 911, spids: { x: 5, y: 22 } },       // skytte-pil.png er i videoens størrelse
+};
+function lavSkytte(ark, info, skyd, doed, pil) {
+  const W = info.w, K = SKYTTE, helt = (a) => [{ x: 0, y: 0, w: a.width, h: a.height }];
+  const holdFarve = (a, slot) => (FARVER[slot].hue === null ? a : farvOm(a, FARVER[slot].hue, helt(a)));
+  const dele = FARVER.map((_, slot) => {
+    const begge = holdFarve(ark, slot);
+    const foerst = klip(begge, { x: 0, y: 0, w: W, h: info.h }), sidst = klip(begge, { x: W, y: 0, w: W, h: info.h });
+    const krop = lavLaerred(W, info.h), g = krop.getContext('2d');
+    g.save(); polygonSti(g, K.ben.baekken, 0, 0); g.clip(); g.drawImage(sidst, 0, 0); g.restore();
+    g.drawImage(foerst, 0, 0, W, K.baelte, 0, 0, W, K.baelte);
+    g.save(); polygonSti(g, K.haandOgBue, 0, 0); g.clip(); g.drawImage(foerst, 0, 0); g.restore();
+    return { overkrop: krop, ben: lavBen(sidst, K.ben) };
+  });
+  const guldPil = lavLaerred(pil.width, pil.height), pg = guldPil.getContext('2d');
+  pg.drawImage(pil, 0, 0); pg.globalCompositeOperation = 'source-atop'; pg.fillStyle = 'rgba(255, 196, 30, 0.55)'; pg.fillRect(0, 0, pil.width, pil.height);
+  // De store ark farves først, når der skal bruges en rød pilskytte (se goerSkytteKlar) – det sparer plads på iPad'en
+  const gemt = [{}, {}];
+  const klar = (slot, navn) => (gemt[slot][navn] ||= navn === 'rytter' ? udenBen(klar(slot, 'skyd'), skyd.info)
+    : holdFarve(navn === 'skyd' ? skyd.ark : doed.ark, slot));
+  return { info, dele, klar, skyd: skyd.info, doed: doed.info, pil, guldPil, k: RIDDER_HOEJDE / info.hoejde };
+}
+export function goerSkytteKlar(figurer, s) {
+  if (s.ridder !== 'skytte') return;
+  for (const navn of ['skyd', 'doed', ...(s.opgraderinger.includes('hest') ? ['rytter'] : [])]) figurer.skytte.klar(s.slot, navn);
+}
+// Til hest: benene tages ud af skyde-billederne. De står helt stille i videoen, så alt under bæltet,
+// der ligner det sidste billede (hvor kun benene er dernede), er ben.
+function udenBen(ark, info) {
+  const c = lavLaerred(ark.width, ark.height), g = c.getContext('2d', { willReadFrequently: true });
+  g.drawImage(ark, 0, 0);
+  const { cw, ch, kolonner } = info, y0 = Math.round(info.fod.y - (SKYTTE.ben.bund - SKYTTE.baelte) / 601 * info.hoejde), h = ch - y0;
+  const felt = (i) => [(i % kolonner) * cw, Math.floor(i / kolonner) * ch + y0];
+  const ben = g.getImageData(...felt(21), cw, h).data;
+  // her er der ben (med 3 pixels luft omkring)
+  const benVed = (x, y) => { for (let yy = Math.max(0, y - 3); yy <= Math.min(h - 1, y + 3); yy += 3) for (let xx = Math.max(0, x - 3); xx <= Math.min(cw - 1, x + 3); xx += 3) if (ben[(yy * cw + xx) * 4 + 3]) return true; return false; };
+  const underHaanden = 35 * info.hoejde / 601;       // så langt under bæltet er ærmet slut – alt det grå og sorte længere nede er ben
+  for (let i = 0; i < arkAntal(info); i++) {
+    const d = g.getImageData(...felt(i), cw, h), p = d.data;
+    // forskellen måles over 5 x 5 pixels, så der ikke bliver små prikker tilbage af det ternede stof
+    const forskel = new Float32Array(cw * h);
+    for (let q = 0, j = 0; q < cw * h; q++, j += 4) {
+      forskel[q] = Math.abs(p[j + 3] - ben[j + 3]) + (p[j + 3] && ben[j + 3] ? Math.abs(p[j] - ben[j]) + Math.abs(p[j + 1] - ben[j + 1]) + Math.abs(p[j + 2] - ben[j + 2]) : 0);
+    }
+    for (let y = 0; y < h; y++) for (let x = 0; x < cw; x++) {
+      const j = (y * cw + x) * 4;
+      if (!p[j + 3] || !benVed(x, y)) continue;
+      if (y > underHaanden && Math.max(p[j], p[j + 1], p[j + 2]) - Math.min(p[j], p[j + 1], p[j + 2]) < 22) { p[j + 3] = 0; continue; }
+      if (y < 8 && x > info.fod.x + 34 * info.hoejde / 601) continue;     // koggeret hænger lidt ned under bæltet
+      let sum = 0, n = 0;
+      for (let yy = Math.max(0, y - 2); yy <= Math.min(h - 1, y + 2); yy++) for (let xx = Math.max(0, x - 2); xx <= Math.min(cw - 1, x + 2); xx++) { sum += forskel[yy * cw + xx]; n++; }
+      if (sum / n < 110) p[j + 3] = 0;
+    }
+    g.putImageData(d, ...felt(i));
+  }
+  return c;
+}
+const RAMT_TID = 0.45;       // så længe vipper han bagud, når han er blevet ramt
+function tegnSkytte(ctx, figurer, s, v, farve) {
+  const sk = figurer.skytte, K = SKYTTE, f = sk.dele[s.slot], fod = sk.info.fod;
+  const har = (id) => s.opgraderinger.includes(id);
+  const tid = v.gangTid, gaa = v.gaarMaengde, iLuften = s.y > 0.02;
+  // Død: video – og så bliver han liggende, indtil næste runde starter
+  if (v.ko > 0) { tegnArkBillede(ctx, sk.klar(s.slot, 'doed'), sk.doed, Math.floor(v.ko * sk.doed.fps)); return; }
+  const skyder = s.slagT >= 0, nr = skyder ? Math.floor(s.slagT * sk.skyd.fps + 1e-3) : -1;
+  // lige blevet ramt: overkroppen vipper bagud, og han lukker øjnene
+  const ramt = s.ramtT < RAMT_TID && s.undvigT < 0 && !skyder ? Math.sin(s.ramtT / RAMT_TID * Math.PI) * 0.17 : 0;
+  const iBilledet = () => { ctx.scale(sk.k, sk.k); ctx.translate(-fod.x, -fod.y); };
+  const udstyr = () => {
+    if (har('rustning')) tegnRustning(ctx, farve, K.rustning);
+    if (har('skjold')) tegnSkjold(ctx, farve, K.skjold);
+  };
+  const overkrop = (vinkel) => {
+    ctx.save();
+    ctx.translate(fod.x + 25, K.hofte); ctx.rotate(vinkel + ramt); ctx.translate(-fod.x - 25, -K.hofte);
+    ctx.drawImage(f.overkrop, 0, 0);
+    tegnBlink(ctx, K.oejne, ramt > 0.03 ? 1 : v.blink);
+    udstyr();
+    ctx.restore();
+  };
+  ctx.save();
+  if (s.undvigT >= 0) {
+    const a = Math.min(1, s.undvigT / 0.35), midt = RIDDER_HOEJDE * 0.45;
+    ctx.translate(0, -midt);
+    ctx.rotate(-v.undvigRetning * a * Math.PI * 2);
+    ctx.translate(0, midt - Math.sin(a * Math.PI) * 0.15 * RIDDER_HOEJDE);
+  }
+  if (har('hest')) {
+    const p = tid * 11;
+    ctx.translate(0, -Math.abs(Math.sin(p)) * 30 * gaa);
+    ctx.translate(0, RYTTER_LOEFT * 0.5);
+    ctx.rotate(iLuften ? 0.12 : Math.sin(p + 1.2) * 0.07 * gaa);
+    ctx.translate(0, -RYTTER_LOEFT * 0.5);
+    tegnHest(ctx, figurer.hest, tid, gaa, iLuften);
+    ctx.translate(0, -(HEST.fod - HEST.sadel.y) + (fod.y - K.hofte) * sk.k - 10);
+    ctx.save();
+    iBilledet();
+    tegnBen(ctx, f.ben.bagest, K.ben.bagest, benLed(K.ben.bagest, RIDE));
+    if (!skyder) overkrop(0);
+    ctx.restore();
+    if (skyder) {
+      tegnArkBillede(ctx, sk.klar(s.slot, 'rytter'), sk.skyd, nr);
+      iBilledet(); udstyr();
+    }
+  } else if (skyder) {
+    // Han tager en pil, lægger den på buen og skyder: billederne fra video
+    tegnArkBillede(ctx, sk.klar(s.slot, 'skyd'), sk.skyd, nr);
+    iBilledet(); udstyr();
+  } else {
+    const st = stilling(K.ben, v);
+    iBilledet();
+    ctx.translate(0, st.ned);
+    tegnBen(ctx, f.ben.forrest, K.ben.forrest, st.ben.forrest);
+    tegnBen(ctx, f.ben.bagest, K.ben.bagest, st.ben.bagest);
+    traekVejret(ctx, figurer.ny.aande.info, v, K.hofte, 370);
+    overkrop(st.laen);
+  }
+  ctx.restore();
+}
+// Pilen. Origo er ved spidsen, og den flyver mod venstre (som på tegningen). vinkel: + = spidsen opad
+export function tegnPil(ctx, figurer, vinkel, bedre) {
+  const { pil, guldPil } = figurer.skytte, { k, spids } = SKYTTE.pil;
+  ctx.save();
+  ctx.rotate(vinkel);
+  ctx.scale(k, k);
+  ctx.drawImage(bedre ? guldPil : pil, -spids.x, -spids.y);
   ctx.restore();
 }
 
